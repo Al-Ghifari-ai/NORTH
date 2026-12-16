@@ -87,8 +87,19 @@ export default function App(){
   const [showModels,setShowModels]=useState(false);
   const [quizBusy,setQuizBusy]=useState(false);
   const [showSidebar,setShowSidebar]=useState(false); // false sampai provider aktif
+  const [showSettingsMenu,setShowSettingsMenu]=useState(false);
   const [appVersion,setAppVersion]=useState(APP_VERSION_FALLBACK);
   useEffect(()=>{ let cancelled=false; getVersion().then(v=>{ if(!cancelled && v) setAppVersion(String(v)); }).catch(()=>{}); return ()=>{cancelled=true}; },[]);
+  // click outside to close settings menu
+  useEffect(()=>{
+    function onDocClick(e){
+      if(!showSettingsMenu) return;
+      const target = e.target;
+      if(!target.closest('.settingsMenuWrapper')) setShowSettingsMenu(false);
+    }
+    document.addEventListener('click',onDocClick);
+    return ()=>document.removeEventListener('click',onDocClick);
+  },[showSettingsMenu]);
   const scrollRef=useRef(null);
   const inputRef=useRef(null);
 
@@ -286,15 +297,22 @@ export default function App(){
         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
           <img className="logo" src="/logo.png" alt="" width="34" height="34" onError={e=>{e.currentTarget.style.display='none'}} />
           <h3 style={{margin:0}}>NORTH</h3>
-          <span className="mut" style={{fontSize:12}}>v{appVersion}</span>
         </div>
         <button className="pri" onClick={newConv}>+ Chat baru</button>
-        <button className={'txt'+(view==='chat'?' on':'')} onClick={()=>setView('chat')}>Tutor chat</button>
-        <button className={'txt'+(view==='setup'?' on':'')} onClick={()=>setView('setup')}>Penyedia AI {!activeProvider?'•':''}</button>
-        <button className={'txt'+(view==='profile'||view==='onboarding'?' on':'')} onClick={()=>setView('profile')}>Profil belajar</button>
-        <button className={'txt'+(view==='progress'?' on':'')} onClick={()=>setView('progress')}>Progres · XP {progress.xp||0}</button>
-        <button className={'txt'+(view==='settings'?' on':'')} onClick={()=>setView('settings')}>Pengaturan</button>
-        <button className={'txt'+(view==='data'?' on':'')} onClick={()=>setView('data')}>Data lokal</button>
+        <div className="settingsMenuWrapper" style={{position:'relative'}}>
+          <button className="txt settingsMenuBtn" onClick={()=>setShowSettingsMenu(s=>!s)} aria-label="Menu pengaturan" style={{width:'100%',justifyContent:'space-between'}}>
+            <span>⚙</span>
+            <span className="mut" style={{fontSize:12}}>Pengaturan</span>
+          </button>
+          {showSettingsMenu && <div className="settingsMenu" style={{position:'absolute',left:0,top:'calc(100% + 4px)',right:0,zIndex:10,background:'#fff',border:'1px solid #E3EAF0',borderRadius:12,boxShadow:'0 8px 24px rgba(14,58,97,.12)',overflow:'hidden'}}>
+            <button className={'pick'+(view==='chat'?' on':'')} onClick={()=>{setView('chat');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Tutor chat</button>
+            <button className={'pick'+(view==='setup'?' on':'')} onClick={()=>{setView('setup');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Penyedia AI</button>
+            <button className={'pick'+(view==='profile'||view==='onboarding'?' on':'')} onClick={()=>{setView('profile');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Profil belajar</button>
+            <button className={'pick'+(view==='progress'?' on':'')} onClick={()=>{setView('progress');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Progres</button>
+            <button className={'pick'+(view==='settings'?' on':'')} onClick={()=>{setView('settings');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Pengaturan</button>
+            <button className={'pick'+(view==='data'?' on':'')} onClick={()=>{setView('data');setShowSettingsMenu(false)}} style={{width:'100%',textAlign:'left',padding:'10px 12px',background:'transparent',border:0,cursor:'pointer',fontSize:14,color:'#17395A'}}>Data lokal</button>
+          </div>}
+        </div>
         <div className="convSection">
           <div className="convSectionHead"><span>Percakapan</span><span className="convCount">{convs.length}</span></div>
           <div className="trail convList">
@@ -751,10 +769,6 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   const language = settings?.language || 'id';
   return <div className="welcomeScreen">
     <section className="welcomeCard">
-      <div className="heroArt" aria-hidden="true">
-        <img className="heroLogo" src="/logo.png" alt="" onError={e=>{e.currentTarget.style.display='none'}} />
-        <span className="heroShine" />
-      </div>
       <div className="eyebrow">Selamat datang di NORTH</div>
       <h1>Belajar satu-satu dengan tutor AI pribadimu</h1>
       <p className="mut">Hubungkan penyedia AI favoritmu sekali klik, lalu jawab pertanyaan profil singkat. Tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>

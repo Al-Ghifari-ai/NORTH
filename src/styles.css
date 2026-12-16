@@ -124,17 +124,6 @@ html,body,#root{height:100%}
 .side .convTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:transparent;border:0;box-shadow:none;color:#17395A;font-weight:700;padding:9px 10px}
 .side .convDelete{width:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:10px;background:transparent;border:0;box-shadow:none;color:#7A1F1F;font-size:20px;font-weight:800}
 .side .convDelete:hover{background:#FDECEC}
-/* welcome hero: logo pegunungan + drift halus (reduced-motion aman di bawah) */
-.heroArt{position:relative;width:min(430px,86%);margin:2px auto 18px;aspect-ratio:1/1;animation:heroFloat 7s ease-in-out infinite}
-.heroArt .heroLogo{width:100%;height:100%;object-fit:cover;border-radius:26%;display:block;box-shadow:0 22px 48px rgba(14,58,97,.26)}
-.heroArt .heroShine{position:absolute;inset:0;border-radius:26%;overflow:hidden;pointer-events:none}
-.heroArt .heroShine::after{content:"";position:absolute;inset:-40% auto -40% -30%;width:45%;transform:rotate(18deg) translateX(-140%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:heroShine 5.5s ease-in-out infinite}
-@keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@keyframes heroShine{0%,55%{transform:rotate(18deg) translateX(-160%)}85%,100%{transform:rotate(18deg) translateX(360%)}}
-.welcomeCard,.sheet{animation:riseIn .5s ease both}
-@keyframes riseIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media(max-width:860px){.tileGrid,.settingsGrid,.progressTopGrid,.progressColumns,.dataActions{grid-template-columns:1fr}.dataStats{grid-template-columns:1fr}.pageHero{align-items:center}.heroBadge{width:46px;height:46px;flex-basis:46px;font-size:19px}}
-@media(prefers-reduced-motion:reduce){.heroArt,.heroArt .heroShine::after,.welcomeCard,.sheet,.pulseDot{animation:none!important}}
 /* functional additions */
 .banner{margin:0 16px 10px;padding:10px 14px;border-radius:14px;font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;position:relative;z-index:2}
 .banner.err{background:#FDECEC;border:2px solid #E5A3A3;color:#7A1F1F}
