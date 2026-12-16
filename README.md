@@ -57,7 +57,7 @@ NORTH adalah **desktop app belajar pribadi** yang menghubungkanmu ke penyedia AI
 
 | Versi | File | SHA256 | Catatan |
 |-------|------|--------|---------|
-| **v0.6.0** | [`NORTH_0.6.0_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.0/NORTH_0.6.0_x64-setup.exe) | `0b34b78c96903f964f0f82deea0a6b54c58c89f761d7efcd6c804370c249fcee` | NSIS installer, code-signed (jika tersedia) |
+| **v0.5.1** | [`NORTH_0.5.1_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.5.1/NORTH_0.5.1_x64-setup.exe) | `66dfc9878db68cd0b55d3ff3c86da9149d13130c2813c7b5bdd82984d1572ba2` | NSIS installer |
 | Latest | [GitHub Releases](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | — | Selalu gunakan release terbaru |
 
 **Cara install:** Jalankan `.exe` → Next → Install → Finish. SmartScreen: *More info → Run anyway*.
@@ -85,7 +85,7 @@ npm run tauri dev
 
 # Build installer (NSIS, x64)
 npm run tauri build
-# Output: src-tauri/target/release/bundle/nsis/NORTH_0.6.0_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH_0.5.1_x64-setup.exe
 ```
 
 **CI/CD:** Push ke `main` → GitHub Actions workflow **Windows installer** berjalan otomatis → artifact `NORTH-setup` siap diunduh di halaman Actions / Releases.
