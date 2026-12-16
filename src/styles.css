@@ -73,7 +73,7 @@ th{background:#DCEDF8}pre{background:#10395E;color:#EAF6FF;border-radius:16px}
 @media(max-width:760px){.sheet{padding:20px 18px;border-radius:24px}.sky h1{font-size:32px}.camp{flex-basis:130px}.top>strong{display:none}.top{justify-content:space-between}.side{position:absolute;z-index:9;top:0;bottom:0;box-shadow:8px 0 30px rgba(0,0,0,.18)}.side.shut{box-shadow:none}.burger{display:block}h1{font-size:30px}.ai{font-size:17px} }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important} }
 html,body,#root{height:100%}
-/* v0.2 functional additions */
+/* functional additions */
 .banner{margin:0 16px 10px;padding:10px 14px;border-radius:14px;font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;position:relative;z-index:2}
 .banner.err{background:#FDECEC;border:2px solid #E5A3A3;color:#7A1F1F}
 .banner.ok{background:#E7F6E9;border:2px solid #9ED3A8;color:#14532D}

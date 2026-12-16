@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getVersion } from '@tauri-apps/api/app';
+const APP_VERSION_FALLBACK = '0.4.1';
 import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
@@ -82,6 +84,8 @@ export default function App(){
   const [showModels,setShowModels]=useState(false);
   const [quizBusy,setQuizBusy]=useState(false);
   const [showSidebar,setShowSidebar]=useState(false); // false sampai provider aktif
+  const [appVersion,setAppVersion]=useState(APP_VERSION_FALLBACK);
+  useEffect(()=>{ let cancelled=false; getVersion().then(v=>{ if(!cancelled && v) setAppVersion(String(v)); }).catch(()=>{}); return ()=>{cancelled=true}; },[]);
   const scrollRef=useRef(null);
   const inputRef=useRef(null);
 
@@ -247,7 +251,7 @@ export default function App(){
   const accuracy = progress.quizTotal? Math.round(100*progress.quizCorrect/progress.quizTotal):0;
 
   if(view==='welcome'){
-    return <WelcomeScreen settings={settings} setSettings={setSettings} onContinue={()=>{
+    return <WelcomeScreen appVersion={appVersion} settings={settings} setSettings={setSettings} onContinue={()=>{
       if(providers.length===0) setView('setup');
       else if(!profile) setView('onboarding');
       else { setShowSidebar(true); setView('chat'); }
@@ -260,7 +264,7 @@ export default function App(){
         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
           <img className="logo" src="/logo.png" alt="" width="34" height="34" onError={e=>{e.currentTarget.style.display='none'}} />
           <h3 style={{margin:0}}>Ridge</h3>
-          <span className="mut" style={{fontSize:12}}>v0.2</span>
+          <span className="mut" style={{fontSize:12}}>v{appVersion}</span>
         </div>
         <button className="pri" onClick={newConv}>+ Chat baru</button>
         <button className={'txt'+(view==='chat'?' on':'')} onClick={()=>setView('chat')}>Tutor chat</button>
@@ -641,7 +645,7 @@ function DataView({progress,setProgress,providers,setProviders,setNotice,setErr}
   </div></div>;
 }
 
-function WelcomeScreen({settings,setSettings,onContinue}){
+function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   const language = settings?.language || 'id';
   return <div className="welcomeScreen">
     <section className="welcomeCard">
@@ -665,7 +669,7 @@ function WelcomeScreen({settings,setSettings,onContinue}){
 
       <button className="pri welcomeCta" onClick={onContinue}>Mulai — hubungkan AI provider</button>
       <p className="mut" style={{marginTop:12,fontSize:13}}>API key hanya tersimpan di perangkat ini dan dikirim langsung ke provider pilihanmu. Ridge tidak punya AI bawaan.</p>
-      <p className="mut" style={{marginTop:8,fontSize:12}}>Versi aplikasi 0.4.0</p>
+      <p className="mut" style={{marginTop:8,fontSize:12}}>Versi aplikasi {appVersion}</p>
     </section>
   </div>;
 }
