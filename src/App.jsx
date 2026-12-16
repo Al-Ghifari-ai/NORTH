@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-const APP_VERSION_FALLBACK = '0.5.5';
+const APP_VERSION_FALLBACK = '0.5.7';
 import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON, isCustomProvider, isLocalProvider, pickDefaultModel } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
@@ -770,6 +770,10 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   return <div className="welcomeScreen">
     <section className="welcomeCard">
       <div className="welcomeHero">
+        <div className="heroArt" aria-hidden="true">
+          <img className="heroLogo" src="/logo.png" alt="" width="160" height="160" />
+          <div className="heroShine" aria-hidden="true"></div>
+        </div>
         <div className="eyebrow">WELCOME TO THE NORTH</div>
         <h1>Belajar lebih tenang, terarah, dan sesuai ritmemu</h1>
       </div>
