@@ -71,3 +71,25 @@ th{background:#DCEDF8}pre{background:#10395E;color:#EAF6FF;border-radius:16px}
 @media(max-width:760px){.sheet{padding:20px 18px;border-radius:24px}.sky h1{font-size:32px}.camp{flex-basis:130px}.top>strong{display:none}.top{justify-content:space-between}.side{position:absolute;z-index:9;top:0;bottom:0;box-shadow:8px 0 30px rgba(0,0,0,.18)}.side.shut{box-shadow:none}.burger{display:block}h1{font-size:30px}.ai{font-size:17px} }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important} }
 html,body,#root{height:100%}
+/* v0.2 functional additions */
+.banner{margin:0 16px 10px;padding:10px 14px;border-radius:14px;font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;position:relative;z-index:2}
+.banner.err{background:#FDECEC;border:2px solid #E5A3A3;color:#7A1F1F}
+.banner.ok{background:#E7F6E9;border:2px solid #9ED3A8;color:#14532D}
+.quiz{background:#FFFAF0;border:2px solid #BCD6EA;border-radius:20px;padding:16px 18px}
+.quiz .q{padding:12px 0;border-top:1px solid #E4DDD0}
+.quiz .q:first-of-type{border-top:0}
+.qopts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.qbtn{text-align:left}
+.qbtn.good{background:#DFF5E3;border-color:#5FA56C}
+.qbtn.bad{background:#FDE3E3;border-color:#D66}
+.qbtn.sel{background:#DCEDF8}
+@media(max-width:760px){.qopts{grid-template-columns:1fr}}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
+.stat{background:#EAF3FA;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:2px}
+.stat b{font-size:20px}
+.stat span{font-size:13px;color:#5B6975}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:#FFE0B8;font-size:12px;font-weight:600}
+.okline{background:#E7F6E9;border:1px solid #9ED3A8;border-radius:10px;padding:8px 12px;font-size:14px}
+select.field,textarea.field{font:inherit}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.comp textarea{width:100%;box-sizing:border-box;border:0;outline:0;padding:8px;background:transparent;resize:none;font:inherit}

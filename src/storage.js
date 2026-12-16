@@ -1,0 +1,65 @@
+// Local-first storage (localStorage MVP). SQLite migration path documented in README.
+// Keys are device-local. Export/import = full JSON backup.
+
+const K = {
+  providers:'ridge.providers.v2',
+  activeProviderId:'ridge.activeProviderId.v2',
+  profile:'ridge.profile.v2',
+  conversations:'ridge.conversations.v2',
+  activeConvId:'ridge.activeConvId.v2',
+  progress:'ridge.progress.v2',
+  settings:'ridge.settings.v2',
+};
+
+function read(key, fallback){
+  try{ const v=localStorage.getItem(key); return v==null?structuredCloneSafe(fallback):JSON.parse(v); }catch{ return structuredCloneSafe(fallback) }
+}
+function write(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)) }catch(e){ console.warn('storage full?', e) } }
+function structuredCloneSafe(v){ try{ return JSON.parse(JSON.stringify(v)) }catch{ return v } }
+
+export const store = {
+  getProviders(){ return read(K.providers, []) },
+  setProviders(v){ write(K.providers, v) },
+  getActiveProviderId(){ return read(K.activeProviderId, null) },
+  setActiveProviderId(v){ write(K.activeProviderId, v) },
+  getActiveProvider(){
+    const ps=this.getProviders(); const id=this.getActiveProviderId();
+    return ps.find(p=>p.id===id) || ps[0] || null;
+  },
+  getProfile(){ return read(K.profile, null) },
+  setProfile(v){ write(K.profile, v) },
+  getConversations(){ return read(K.conversations, []) },
+  setConversations(v){ write(K.conversations, v) },
+  getActiveConvId(){ return read(K.activeConvId, null) },
+  setActiveConvId(v){ write(K.activeConvId, v) },
+  getProgress(){ return read(K.progress, defaultProgress()) },
+  setProgress(v){ write(K.progress, v) },
+  getSettings(){ return read(K.settings, {searchEnabled:true, detailed:true}) },
+  setSettings(v){ write(K.settings, v) },
+  exportAll(){
+    const out={};
+    Object.values(K).forEach(k=>{ try{ out[k]=JSON.parse(localStorage.getItem(k)||'null') }catch{ out[k]=null } });
+    out.exportedAt=new Date().toISOString(); out.app='Ridge'; out.version=2;
+    return out;
+  },
+  importAll(obj){
+    if(!obj || typeof obj!=='object') throw new Error('File backup tidak valid.');
+    Object.entries(K).forEach(([name,key])=>{ if(obj[key]!==undefined) localStorage.setItem(key, JSON.stringify(obj[key])) });
+  },
+  wipeAll(){ Object.values(K).forEach(k=>localStorage.removeItem(k)) },
+};
+
+export function defaultProgress(){
+  return { xp:0, streakDays:0, lastStudyDate:null, totalStudyMinutes:0, quizTotal:0, quizCorrect:0, topics:{}, mistakes:[], badges:[], dailyGoalMinutes:60 };
+}
+
+export function touchStudy(progress, dateStr){
+  const p={...progress};
+  if(p.lastStudyDate!==dateStr){
+    const y=new Date(dateStr+'T00:00:00'); y.setDate(y.getDate()-1);
+    const ys=y.toISOString().slice(0,10);
+    p.streakDays = (p.lastStudyDate===ys) ? (p.streakDays||0)+1 : 1;
+    p.lastStudyDate=dateStr;
+  }
+  return p;
+}

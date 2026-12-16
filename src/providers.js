@@ -1,0 +1,169 @@
+// Provider registry: BYOK, OpenAI-compatible + native adapters.
+// Anthropic/Gemini use native APIs (browser CORS may vary by provider).
+// Keys live only in localStorage on this device. Never hardcode keys here.
+
+export const PROVIDER_TEMPLATES = [
+  { id:'openai', name:'OpenAI', type:'openai', baseUrl:'https://api.openai.com/v1', models:['gpt-4o-mini','gpt-4o','gpt-4.1-mini'], keyUrl:'https://platform.openai.com/api-keys', hint:'Pakai API key dari platform.openai.com. Bukan langganan ChatGPT Plus.' },
+  { id:'anthropic', name:'Anthropic (Claude)', type:'anthropic', baseUrl:'https://api.anthropic.com', models:['claude-3-5-sonnet-latest','claude-3-5-haiku-latest'], keyUrl:'https://console.anthropic.com/settings/keys', hint:'API key Anthropic. Header khusus x-api-key + anthropic-version.' },
+  { id:'gemini', name:'Google Gemini', type:'gemini', baseUrl:'https://generativelanguage.googleapis.com/v1beta', models:['gemini-2.0-flash','gemini-1.5-flash'], keyUrl:'https://aistudio.google.com/apikey', hint:'API key dari AI Studio. Model dipanggil lewat endpoint native Gemini.' },
+  { id:'deepseek', name:'DeepSeek', type:'openai', baseUrl:'https://api.deepseek.com/v1', models:['deepseek-chat','deepseek-reasoner'], keyUrl:'https://platform.deepseek.com/api_keys', hint:'API key DeepSeek. OpenAI-compatible.' },
+  { id:'openrouter', name:'OpenRouter', type:'openai', baseUrl:'https://openrouter.ai/api/v1', models:['openai/gpt-4o-mini','anthropic/claude-3.5-sonnet','google/gemini-flash-1.5'], keyUrl:'https://openrouter.ai/keys', hint:'Satu key untuk banyak model. Tambahkan HTTP-Referer bila diminta.' },
+  { id:'mistral', name:'Mistral', type:'openai', baseUrl:'https://api.mistral.ai/v1', models:['mistral-small-latest','mistral-large-latest'], keyUrl:'https://console.mistral.ai/api-keys', hint:'API key Mistral. OpenAI-compatible.' },
+  { id:'nvidia', name:'NVIDIA NIM', type:'openai', baseUrl:'https://integrate.api.nvidia.com/v1', models:['meta/llama-3.1-8b-instruct','microsoft/phi-3-mini-4k-instruct'], keyUrl:'https://build.nvidia.com/', hint:'API key NVIDIA build.nvidia.com. OpenAI-compatible.' },
+  { id:'kimi', name:'Moonshot / Kimi', type:'openai', baseUrl:'https://api.moonshot.ai/v1', models:['moonshot-v1-8k','moonshot-v1-32k'], keyUrl:'https://platform.moonshot.ai/', hint:'Moonshot AI. OpenAI-compatible.' },
+  { id:'glm', name:'Zhipu / GLM', type:'openai', baseUrl:'https://open.bigmodel.cn/api/paas/v4', models:['glm-4-flash','glm-4-plus'], keyUrl:'https://open.bigmodel.cn/', hint:'Zhipu AI. OpenAI-compatible.' },
+  { id:'ollama', name:'Ollama (lokal)', type:'openai', baseUrl:'http://localhost:11434/v1', models:['llama3.1','qwen2.5'], keyUrl:'https://ollama.com/download', hint:'Jalankan Ollama lokal. Aktifkan CORS: OLLAMA_ORIGINS=* lalu pull model.' },
+  { id:'lmstudio', name:'LM Studio (lokal)', type:'openai', baseUrl:'http://localhost:1234/v1', models:['local-model'], keyUrl:'https://lmstudio.ai/', hint:'LM Studio server lokal port 1234. Key bebas bila diminta.' },
+  { id:'custom', name:'Custom OpenAI-compatible', type:'openai', baseUrl:'https://api.example.com/v1', models:['custom-model'], keyUrl:'', hint:'Endpoint kompatibel OpenAI /chat/completions.' },
+];
+
+export function newProviderFromTemplate(tpl){
+  return { id: tpl.id + '-' + Date.now().toString(36), templateId: tpl.id, name: tpl.name, type: tpl.type,
+    baseUrl: tpl.baseUrl, apiKey:'', model: tpl.models[0]||'', models:[...(tpl.models||[])], customHeaders:{} };
+}
+
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+async function fetchJSON(url, opts, timeoutMs=30000){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), timeoutMs);
+  try{
+    const res = await fetch(url, { ...opts, signal: ctrl.signal });
+    const text = await res.text();
+    let data=null; try{ data = text?JSON.parse(text):null }catch{ data=null }
+    if(!res.ok){
+      const msg = data?.error?.message || data?.error || text?.slice(0,300) || ('HTTP '+res.status);
+      const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg));
+      err.status=res.status; err.body=data; throw err;
+    }
+    return data;
+  }catch(e){
+    if(e.name==='AbortError') throw new Error('Timeout '+Math.round(timeoutMs/1000)+' detik. Cek internet / base URL / CORS provider.');
+    throw e;
+  }finally{ clearTimeout(t) }
+}
+
+function authHeaders(p){
+  const h={ 'Content-Type':'application/json' };
+  if(p.type==='anthropic'){ h['x-api-key']=p.apiKey||''; h['anthropic-version']='2023-06-01'; h['anthropic-dangerous-direct-browser-access']='true'; }
+  else if(p.type!=='gemini' && p.apiKey){ h['Authorization']='Bearer '+p.apiKey; }
+  if(p.customHeaders && typeof p.customHeaders==='object'){ Object.entries(p.customHeaders).forEach(([k,v])=>{ if(k&&v) h[k]=v }); }
+  return h;
+}
+
+export async function testConnection(p){
+  if(!p || !p.baseUrl) throw new Error('Base URL kosong.');
+  const base = p.baseUrl.replace(/\/+$/,'');
+  if(p.type==='gemini'){
+    const key = encodeURIComponent(p.apiKey||'');
+    const url = base + '/models?key=' + key;
+    const data = await fetchJSON(url, {method:'GET'}, 20000);
+    const models = (data.models||[]).map(m=>String(m.name||'').replace(/^models\//,'')).filter(Boolean);
+    return { ok:true, models: models.slice(0,50), message:'Terhubung ke Gemini. '+models.length+' model ditemukan.' };
+  }
+  if(p.type==='anthropic'){
+    // Anthropic has no public models list for all keys; probe messages with tiny request via models endpoint fallback.
+    try{
+      const data = await fetchJSON(base + '/v1/models', {method:'GET', headers:authHeaders(p)}, 20000);
+      const models = (data.data||[]).map(m=>m.id).filter(Boolean);
+      return { ok:true, models, message:'Terhubung ke Anthropic.' };
+    }catch(e){
+      // Fallback: tiny completion
+      const data = await chatCompletion(p, [{role:'user',content:'ping'}], {maxTokens:5});
+      return { ok:true, models:[p.model].filter(Boolean), message:'Terhubung ke Anthropic (probe chat).' };
+    }
+  }
+  // OpenAI-compatible: GET /models
+  const data = await fetchJSON(base + '/models', {method:'GET', headers:authHeaders(p)}, 20000);
+  const models = (data.data||data.models||[]).map(m=> typeof m==='string'?m:m.id).filter(Boolean);
+  return { ok:true, models: models.slice(0,80), message:'Terhubung. '+models.length+' model ditemukan.' };
+}
+
+export async function fetchModels(p){
+  const r = await testConnection(p);
+  return r.models && r.models.length ? r.models : (p.models||[]);
+}
+
+export async function chatCompletion(p, messages, opts={}){
+  if(!p) throw new Error('Belum ada provider aktif.');
+  const base=(p.baseUrl||'').replace(/\/+$/,'');
+  const model=p.model;
+  if(!model) throw new Error('Model belum dipilih untuk provider '+ (p.name||'') +'.');
+  const sys = opts.system || '';
+  const msgs = sys ? [{role:'system',content:sys}, ...messages] : messages;
+
+  if(p.type==='anthropic'){
+    const system = msgs.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
+    const anthMsgs = msgs.filter(m=>m.role!=='system').map(m=>({role:m.role==='assistant'?'assistant':'user', content:String(m.content||'')}));
+    const body={ model, max_tokens: opts.maxTokens||1500, temperature: opts.temperature??0.7, messages: anthMsgs };
+    if(system) body.system=system;
+    const data = await fetchJSON(base + '/v1/messages', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
+    const text=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
+    return text || '(respons kosong dari Anthropic)';
+  }
+  if(p.type==='gemini'){
+    const key=encodeURIComponent(p.apiKey||'');
+    const systemText = msgs.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
+    const contents = msgs.filter(m=>m.role!=='system').map(m=>({ role:m.role==='assistant'?'model':'user', parts:[{text:String(m.content||'')}]}));
+    const body={ contents, generationConfig:{ temperature: opts.temperature??0.7, maxOutputTokens: opts.maxTokens||1500 } };
+    if(systemText) body.systemInstruction={parts:[{text:systemText}]};
+    const url = base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + key;
+    const data = await fetchJSON(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, opts.timeoutMs||60000);
+    const text=(data.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('').trim();
+    if(!text) throw new Error('Gemini tidak memberi teks. Cek model / safety / kuota. ' + JSON.stringify(data).slice(0,300));
+    return text;
+  }
+  // OpenAI-compatible
+  const body={ model, messages: msgs.map(m=>({role:m.role, content:String(m.content||'')})), temperature: opts.temperature??0.7, max_tokens: opts.maxTokens||1500 };
+  if(opts.jsonMode){ body.response_format={type:'json_object'}; }
+  const data = await fetchJSON(base + '/chat/completions', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
+  const text=(data.choices?.[0]?.message?.content||'').trim();
+  if(!text) throw new Error('Respons kosong dari provider. ' + JSON.stringify(data).slice(0,300));
+  return text;
+}
+
+export async function chatWithRetry(p, messages, opts={}){
+  const tries = opts.retries ?? 2;
+  let last;
+  for(let i=0;i<=tries;i++){
+    try{ return await chatCompletion(p, messages, opts) }
+    catch(e){
+      last=e;
+      const status=e.status;
+      const retryable = !status || status===408 || status===429 || status>=500;
+      if(!retryable || i===tries) throw e;
+      await sleep(700*(i+1));
+    }
+  }
+  throw last;
+}
+
+// ---- Web search: Wikipedia API (no key, CORS open). Facts only, model must cite. ----
+function stripTags(s){ return String(s||'').replace(/<[^>]*>/g,'').replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&#039;/g,"'").trim(); }
+async function wikiSearch(lang, query, limit){
+  const url='https://'+lang+'.wikipedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(query)+'&format=json&srlimit='+limit;
+  const data=await fetchJSON(url,{method:'GET'},15000);
+  return ((data.query&&data.query.search)||[]).slice(0,limit).map(h=>({
+    title: stripTags(h.title),
+    url: 'https://'+lang+'.wikipedia.org/wiki/'+encodeURIComponent(String(h.title||'').replace(/ /g,'_')),
+    snippet: stripTags(h.snippet).slice(0,400),
+    source: lang.toUpperCase()+' Wikipedia',
+  })).filter(x=>x.title);
+}
+export async function webSearch(query, limit=5){
+  const out=[];
+  try{ out.push(...await wikiSearch('id', query, Math.max(2,Math.ceil(limit/2)))); }catch{}
+  try{ if(out.length<limit) out.push(...await wikiSearch('en', query, limit-out.length)); }catch{}
+  return out.slice(0,limit);
+}
+
+export function extractJSON(text){
+  if(!text) return null;
+  const t=String(text).trim();
+  try{ return JSON.parse(t) }catch{}
+  const m=t.match(/\{[\s\S]*\}/);
+  if(m){ try{ return JSON.parse(m[0]) }catch{} }
+  const a=t.match(/\[[\s\S]*\]/);
+  if(a){ try{ return JSON.parse(a[0]) }catch{} }
+  return null;
+}
