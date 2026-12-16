@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-const APP_VERSION_FALLBACK = '0.5.1';
+const APP_VERSION_FALLBACK = '0.5.5';
 import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON, isCustomProvider, isLocalProvider, pickDefaultModel } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';

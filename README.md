@@ -1,9 +1,9 @@
-# NORTH — Personal AI Learning Platform (v0.5.1)
+# NORTH — Personal AI Learning Platform (v0.5.5)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="120" height="120" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.5.1</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
+  <p align="center"><b>v0.5.5</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
   <p align="center">
     <img alt="GitHub release" src="https://img.shields.io/github/v/release/Al-Ghifari-ai/NORTH?label=release&style=flat-square">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
@@ -24,7 +24,7 @@ NORTH adalah **desktop app belajar pribadi** yang menghubungkanmu ke penyedia AI
 
 ---
 
-## ✨ Fitur Utama (v0.5.1)
+## ✨ Fitur Utama (v0.5.5)
 
 | Fitur | Deskripsi |
 |-------|-----------|
@@ -57,7 +57,7 @@ NORTH adalah **desktop app belajar pribadi** yang menghubungkanmu ke penyedia AI
 
 | Versi | File | SHA256 | Catatan |
 |-------|------|--------|---------|
-| **v0.5.1** | [`NORTH_0.5.1_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.5.1/NORTH_0.5.1_x64-setup.exe) | `66dfc9878db68cd0b55d3ff3c86da9149d13130c2813c7b5bdd82984d1572ba2` | NSIS installer |
+| **v0.5.5** | [`NORTH_0.5.5_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.5.5/NORTH_0.5.5_x64-setup.exe) | `PLACEHOLDER_SHA256_WILL_UPDATE_AFTER_BUILD` | NSIS installer |
 | Latest | [GitHub Releases](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | — | Selalu gunakan release terbaru |
 
 **Cara install:** Jalankan `.exe` → Next → Install → Finish. SmartScreen: *More info → Run anyway*.
@@ -85,7 +85,7 @@ npm run tauri dev
 
 # Build installer (NSIS, x64)
 npm run tauri build
-# Output: src-tauri/target/release/bundle/nsis/NORTH_0.5.1_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH_0.5.5_x64-setup.exe
 ```
 
 **CI/CD:** Push ke `main` → GitHub Actions workflow **Windows installer** berjalan otomatis → artifact `NORTH-setup` siap diunduh di halaman Actions / Releases.
