@@ -67,5 +67,5 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![http_request])
         .run(tauri::generate_context!())
-        .expect("error while running Ridge");
+        .expect("error while running NORTH");
 }

@@ -73,6 +73,56 @@ th{background:#DCEDF8}pre{background:#10395E;color:#EAF6FF;border-radius:16px}
 @media(max-width:760px){.sheet{padding:20px 18px;border-radius:24px}.sky h1{font-size:32px}.camp{flex-basis:130px}.top>strong{display:none}.top{justify-content:space-between}.side{position:absolute;z-index:9;top:0;bottom:0;box-shadow:8px 0 30px rgba(0,0,0,.18)}.side.shut{box-shadow:none}.burger{display:block}h1{font-size:30px}.ai{font-size:17px} }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important} }
 html,body,#root{height:100%}
+/* playful pages + sidebar conversations */
+.playfulSheet{padding:26px 28px 30px}
+.pageWrap{width:min(980px,calc(100% - 24px));margin:0 auto}
+.pageHero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;margin-bottom:20px}
+.pageHero h1{margin:6px 0 8px}
+.heroBadge{width:64px;height:64px;flex:0 0 64px;display:grid;place-items:center;border-radius:22px;background:#17588C;color:#FFFAF0;font:800 28px "Bricolage Grotesque",sans-serif;box-shadow:0 12px 26px rgba(14,58,97,.25);rotate:-4deg}
+.interestRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#FFF3D6;border:2px solid #F3D48B;border-radius:18px;padding:14px 16px;margin-bottom:16px}
+.interestLabel{font-weight:800;color:#7A5513;margin-right:4px}
+.interestChip{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;background:#17588C;color:#fff;font-size:13px;font-weight:700}
+.tileGrid,.settingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tileCard{border-radius:22px;padding:18px;border:2px solid rgba(23,57,90,.08)}
+.tileCard.tone-blue{background:#E8F3FA}.tileCard.tone-peach{background:#FFF0D9}.tileCard.tone-mint{background:#E6F5EC}.tileCard.tone-lav{background:#EFF0FF}.tileCard.tone-soft{background:#FFFAF0}.tileCard.tone-danger{background:#FDECEC;border-color:#F0B8B8}
+.tileHead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.tileHead h3{margin:0;font-size:16px}
+.tileIcon{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:12px;background:#FFFAF0;color:#17588C;font-weight:900;box-shadow:0 5px 14px rgba(14,58,97,.12)}
+.tileRow{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid rgba(23,57,90,.10)}
+.tileRow span{color:#5A7085}.tileRow b{text-align:right;max-width:62%}
+.pageActions{margin-top:20px}
+.pageNote{margin-top:14px;font-size:13px}
+.providerSummary{display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,250,240,.75);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.checkRow{display:flex;gap:12px;align-items:flex-start;font-weight:400}
+.checkRow input{margin-top:4px;width:20px;height:20px;accent-color:#17588C}
+.progressTopGrid{display:grid;grid-template-columns:1.05fr .95fr;gap:14px;margin-bottom:14px}
+.bigXp{font:800 44px/1 "Bricolage Grotesque",sans-serif;color:#123F66;margin:6px 0 12px}
+.bigXp span{font-size:18px;color:#397EAD}
+.meter{height:14px;border-radius:999px;background:#FFFAF0;overflow:hidden;border:2px solid #BCD6EA;margin-bottom:10px}
+.meter span{display:block;height:100%;background:linear-gradient(90deg,#F2A93B,#17588C);border-radius:999px;transition:width .35s ease}
+.miniStats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat.tone-blue{background:#E8F3FA}.stat.tone-peach{background:#FFF0D9}.stat.tone-mint{background:#E6F5EC}.stat.tone-lav{background:#EFF0FF}
+.badgeRow{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.badgeChip{display:inline-flex;padding:7px 12px;border-radius:999px;background:#FFE0B8;color:#7A4A00;font-weight:800;font-size:13px}
+.progressColumns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.mistakeList{margin:8px 0 12px;padding-left:20px}
+.profileLine{border-top:1px solid rgba(23,57,90,.10);padding-top:12px}
+.dataStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.dataActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.dangerBtn{background:#C0392B;border-color:#C0392B;color:#fff}
+.thinking{display:flex;gap:9px;align-items:center;background:#E8F3FA;border:2px solid #BCD6EA;border-radius:18px;padding:12px 16px}
+.pulseDot{width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:#F2A93B;animation:pulseNorth 1.1s ease-in-out infinite}
+@keyframes pulseNorth{0%,100%{transform:scale(1);opacity:.65}50%{transform:scale(1.45);opacity:1}}
+.side .convSection{margin-top:14px;padding-top:14px;border-top:1px solid rgba(23,57,90,.14)}
+.side .convSectionHead{display:flex;align-items:center;justify-content:space-between;padding:0 8px 8px;color:#5A7085;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.side .convCount{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#17588C;color:#fff;font-size:12px;letter-spacing:0}
+.side .convList{margin-left:0;border-left:0;padding-left:0;max-height:none;overflow:visible;display:grid;gap:8px}
+.side .convItem{display:flex;gap:6px;align-items:stretch;background:#E8F3FA;border:2px solid transparent;border-radius:16px;padding:5px}
+.side .convItem.on{background:#DCEDF8;border-color:#9CC3E0}
+.side .convTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:transparent;border:0;box-shadow:none;color:#17395A;font-weight:700;padding:9px 10px}
+.side .convDelete{width:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:12px;background:transparent;border:0;box-shadow:none;color:#7A1F1F;font-size:20px;font-weight:800}
+.side .convDelete:hover{background:#FDECEC}
+@media(max-width:860px){.tileGrid,.settingsGrid,.progressTopGrid,.progressColumns,.dataActions{grid-template-columns:1fr}.dataStats{grid-template-columns:1fr}.pageHero{align-items:center}.heroBadge{width:52px;height:52px;flex-basis:52px;font-size:22px}}
 /* functional additions */
 .banner{margin:0 16px 10px;padding:10px 14px;border-radius:14px;font-size:14px;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;position:relative;z-index:2}
 .banner.err{background:#FDECEC;border:2px solid #E5A3A3;color:#7A1F1F}

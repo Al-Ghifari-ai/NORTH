@@ -60,6 +60,119 @@ async function tauriInvoke(command, args){
   return invoke(command, args);
 }
 
+function responseErrorMessage(data, text){
+  const candidates = [
+    data?.error?.message,
+    data?.error?.detail,
+    data?.detail,
+    data?.message,
+    data?.error,
+    data?.errors?.[0]?.message,
+  ];
+  for(const candidate of candidates){
+    if(typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+    if(candidate && typeof candidate === 'object'){
+      const nested = candidate.message || candidate.detail || candidate.code;
+      if(nested) return String(nested);
+    }
+  }
+  return String(text || '').replace(/\s+/g,' ').trim().slice(0,500);
+}
+
+function textFromContent(content){
+  if(typeof content === 'string') return content;
+  if(Array.isArray(content)){
+    return content.map(part=>{
+      if(typeof part === 'string') return part;
+      // Gemini parts pakai {text} tanpa type; Responses pakai type output_text.
+      if(typeof part?.text === 'string' && part.text) return part.text;
+      if(typeof part?.content === 'string') return part.content;
+      if(part?.content != null) return textFromContent(part.content);
+      if(part?.text != null) return textFromContent(part.text);
+      if(Array.isArray(part?.parts)) return textFromContent(part.parts);
+      return '';
+    }).join('');
+  }
+  if(content && typeof content === 'object'){
+    if(typeof content.text === 'string') return content.text;
+    if(Array.isArray(content.parts)) return textFromContent(content.parts);
+    if(typeof content.content === 'string') return content.content;
+    if(content.content != null) return textFromContent(content.content);
+  }
+  return '';
+}
+
+function extractOutputItemsText(items){
+  if(!Array.isArray(items)) return '';
+  return items.map(item=>{
+    const nested = textFromContent(item?.content);
+    if(nested.trim()) return nested;
+    return textFromContent(item?.text || item?.message || '');
+  }).join('');
+}
+
+function extractChatText(data){
+  if(!data || typeof data !== 'object') return '';
+  const direct = textFromContent(data.output_text || data.text || data.response || data.answer);
+  if(direct.trim()) return direct.trim();
+
+  const choices = Array.isArray(data.choices) ? data.choices : [];
+  for(const choice of choices){
+    const messageText = textFromContent(choice?.message?.content);
+    if(messageText.trim()) return messageText.trim();
+    const textText = textFromContent(choice?.text);
+    if(textText.trim()) return textText.trim();
+    const deltaText = textFromContent(choice?.delta?.content);
+    if(deltaText.trim()) return deltaText.trim();
+  }
+
+  const contentText = textFromContent(data.content);
+  if(contentText.trim()) return contentText.trim();
+
+  const outputText = extractOutputItemsText(data.output) || textFromContent(data.output);
+  if(outputText.trim()) return outputText.trim();
+
+  const candidatesText = (Array.isArray(data.candidates) ? data.candidates : [])
+    .map(candidate => textFromContent(candidate?.content?.parts || candidate?.content || candidate?.text))
+    .join('');
+  if(candidatesText.trim()) return candidatesText.trim();
+
+  return '';
+}
+
+function extractModelIds(data){
+  if(!data || typeof data !== 'object') return [];
+  const lists = [data.data, data.models, data.output, data.results];
+  for(const list of lists){
+    if(!Array.isArray(list)) continue;
+    const models = list.map(item=>{
+      if(typeof item === 'string') return item;
+      if(Array.isArray(item)) return '';
+      return String(item?.id || item?.name || item?.model || '').replace(/^models\//,'');
+    }).filter(Boolean);
+    if(models.length) return models;
+  }
+  return [];
+}
+
+function parseResponseBody(text){
+  const raw = String(text || '').trim();
+  if(!raw) return null;
+  try{ return JSON.parse(raw); }catch{}
+  if(raw.startsWith('data:')){
+    let acc = '';
+    for(const line of raw.split(/\r?\n/)){
+      const payload = line.replace(/^data:\s*/,'').trim();
+      if(!payload || payload === '[DONE]') continue;
+      try{ acc += extractChatText(JSON.parse(payload)); }catch{}
+    }
+    if(acc.trim()) return { text: acc };
+  }
+  return null;
+}
+
+export const __northResponseInternalsForTests = { extractChatText, extractModelIds, parseResponseBody, responseErrorMessage, textFromContent };
+
 async function fetchJSON(url, opts, timeoutMs=30000){
   const clean = {...opts};
   delete clean.signal;
@@ -90,10 +203,23 @@ async function fetchJSON(url, opts, timeoutMs=30000){
     }
   }
 
-  let data=null; try{ data = text?JSON.parse(text):null }catch{ data=null }
-  if(!status || status < 200 || status >= 300){
-    const msg = data?.error?.message || data?.error || text?.slice(0,300) || ('HTTP '+status);
+  let data = parseResponseBody(text);
+  if(typeof data === 'string') data = { text: data };
+  if(Array.isArray(data)) data = { output: data };
+  if(status && (status < 200 || status >= 300)){
+    const msg = responseErrorMessage(data, text) || ('HTTP '+status);
     const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg));
+    err.status=status; err.body=data; throw err;
+  }
+  if(!status || Number.isNaN(status)){
+    throw new Error('Respons bridge kosong. Jalankan build NORTH terbaru, lalu coba Tes koneksi lagi.');
+  }
+  if(data == null && text.trim()){
+    const err = new Error('Provider mengembalikan respons non-JSON: '+text.trim().slice(0,240));
+    err.status=status; err.body=null; throw err;
+  }
+  if(data?.error){
+    const err = new Error(responseErrorMessage(data, text) || 'Provider mengembalikan error.');
     err.status=status; err.body=data; throw err;
   }
   return data;
@@ -120,14 +246,14 @@ export async function testConnection(p){
     const key = encodeURIComponent(p.apiKey||'');
     const url = base + '/models?key=' + key;
     const data = await fetchJSON(url, {method:'GET'}, 20000);
-    const models = (data.models||[]).map(m=>String(m.name||'').replace(/^models\//,'')).filter(Boolean);
+    const models = extractModelIds(data);
     return { ok:true, models: models.slice(0,300), message:'Terhubung ke Gemini. '+models.length+' model ditemukan.' };
   }
   if(p.type==='anthropic'){
     // Anthropic has no public models list for all keys; probe messages with tiny request via models endpoint fallback.
     try{
       const data = await fetchJSON(base + '/v1/models', {method:'GET', headers:authHeaders(p)}, 20000);
-      const models = (data.data||[]).map(m=>m.id).filter(Boolean);
+      const models = extractModelIds(data);
       return { ok:true, models, message:'Terhubung ke Anthropic.' };
     }catch(e){
       // Fallback: tiny completion
@@ -137,7 +263,7 @@ export async function testConnection(p){
   }
   // OpenAI-compatible: GET /models
   const data = await fetchJSON(base + '/models', {method:'GET', headers:authHeaders(p)}, 20000);
-  const models = (data.data||data.models||[]).map(m=> typeof m==='string'?m:m.id).filter(Boolean);
+  const models = extractModelIds(data);
   return { ok:true, models: models.slice(0,300), message:'Terhubung. '+models.length+' model ditemukan.' };
 }
 
@@ -161,8 +287,9 @@ export async function chatCompletion(p, messages, opts={}){
     const body={ model, max_tokens: opts.maxTokens||1500, temperature: opts.temperature??0.7, messages: anthMsgs };
     if(system) body.system=system;
     const data = await fetchJSON(root + '/v1/messages', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
-    const text=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
-    return text || '(respons kosong dari Anthropic)';
+    const text = extractChatText(data);
+    if(!text) throw new Error('Respons kosong dari Anthropic. Coba lagi atau ganti model.');
+    return text;
   }
   if(p.type==='gemini'){
     const key=encodeURIComponent(p.apiKey||'');
@@ -172,22 +299,22 @@ export async function chatCompletion(p, messages, opts={}){
     if(systemText) body.systemInstruction={parts:[{text:systemText}]};
     const url = base + '/models/' + encodeURIComponent(model) + ':generateContent?key=' + key;
     const data = await fetchJSON(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}, opts.timeoutMs||60000);
-    const text=(data.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('').trim();
+    const text = extractChatText(data);
     if(!text) throw new Error('Gemini tidak memberi teks. Cek model / safety / kuota. ' + JSON.stringify(data).slice(0,300));
     return text;
   }
   // OpenAI-compatible. Accept either a versioned root or a full chat endpoint in saved settings.
   const root = base.replace(/\/chat\/completions$/,'');
-  const body={ model, messages: msgs.map(m=>({role:m.role, content:String(m.content||'')})), temperature: opts.temperature??0.7, max_tokens: opts.maxTokens||1500 };
+  const body={ model, messages: msgs.map(m=>({role:m.role, content:String(m.content||'')})), temperature: opts.temperature??0.7, max_tokens: opts.maxTokens||1500, stream:false };
   if(opts.jsonMode){ body.response_format={type:'json_object'}; }
   const data = await fetchJSON(root + '/chat/completions', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
-  const text=(data.choices?.[0]?.message?.content||'').trim();
-  if(!text) throw new Error('Respons kosong dari provider. ' + JSON.stringify(data).slice(0,300));
+  const text = extractChatText(data);
+  if(!text) throw new Error('Respons kosong atau format respons provider tidak dikenali. Coba model lain di menu Penyedia AI. Detail: ' + JSON.stringify(data).slice(0,300));
   return text;
 }
 
 export async function chatWithRetry(p, messages, opts={}){
-  const tries = opts.retries ?? 2;
+  const tries = opts.retries ?? 1;
   let last;
   for(let i=0;i<=tries;i++){
     try{ return await chatCompletion(p, messages, opts) }
@@ -196,7 +323,7 @@ export async function chatWithRetry(p, messages, opts={}){
       const status=e.status;
       const retryable = !status || status===408 || status===429 || status>=500;
       if(!retryable || i===tries) throw e;
-      await sleep(700*(i+1));
+      await sleep(600*(i+1));
     }
   }
   throw last;

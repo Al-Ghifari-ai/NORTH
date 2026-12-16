@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-const APP_VERSION_FALLBACK = '0.4.1';
+const APP_VERSION_FALLBACK = '0.5.0';
 import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const today = () => new Date().toISOString().slice(0,10);
-function conversationTitle(messages){
+function conversationTitle(messages, fallback){
   const first = (messages||[]).find(m=>m.role==='user')?.content;
-  const text = String(first||'Percakapan baru').replace(/\s+/g,' ').trim();
-  if(text.length<=72) return text || 'Percakapan baru';
-  return text.slice(0,72).replace(/\s+\S*$/,'').trim() || text.slice(0,72);
+  const text = String(first||'').replace(/\s+/g,' ').trim();
+  if(text) return text.length<=72 ? text : text.slice(0,72).replace(/\s+\S*$/,'').trim() || text.slice(0,72);
+  const old = String(fallback||'').replace(/\s+/g,' ').trim();
+  return old && old.length>2 ? old : 'Percakapan baru';
 }
 const fmtMin = m => { m=Math.round(m||0); return m>=60 ? Math.floor(m/60)+' jam '+String(m%60).padStart(2,'0')+' mnt' : m+' menit' };
 // Light markdown: **bold**, `code`, - bullets, paragraphs. No heading soup. Escapes HTML first.
@@ -72,13 +73,15 @@ export default function App(){
   const [providers,setProviders]=useState(()=>store.getProviders());
   const [activeId,setActiveId]=useState(()=>store.getActiveProviderId());
   const [profile,setProfile]=useState(()=>store.getProfile());
-  const [convs,setConvs]=useState(()=>{ const c=store.getConversations(); return c.length?c:[{id:uid(),title:'Percakapan baru',messages:[],createdAt:Date.now()}]; });
+  const [convs,setConvs]=useState(()=>{ const c=store.getConversations().map(x=>({...x,title:conversationTitle(x.messages,x.title)})); return c.length?c:[{id:uid(),title:'Percakapan baru',messages:[],createdAt:Date.now()}]; });
   const [activeConvId,setActiveConvId]=useState(()=>store.getActiveConvId());
   const [progress,setProgress]=useState(()=>{ const p=store.getProgress(); return {...defaultProgress(),...p}; });
   const [settings,setSettings]=useState(()=>store.getSettings());
   const [view,setView]=useState('welcome'); // welcome | chat | setup | onboarding | profile | settings | progress | data
   const [input,setInput]=useState('');
   const [busy,setBusy]=useState(false);
+  const [busyStartedAt,setBusyStartedAt]=useState(0);
+  const [busyElapsed,setBusyElapsed]=useState(0);
   const [err,setErr]=useState('');
   const [notice,setNotice]=useState('');
   const [showModels,setShowModels]=useState(false);
@@ -103,6 +106,13 @@ export default function App(){
   useEffect(()=>{ if(activeProvider && !activeId) setActiveId(activeProvider.id) },[activeProvider,activeId]);
   useEffect(()=>{ const el=scrollRef.current; if(el) el.scrollTop=el.scrollHeight },[activeConv?.messages?.length, view, busy]);
   useEffect(()=>{ if(notice){ const t=setTimeout(()=>setNotice(''),4000); return ()=>clearTimeout(t) } },[notice]);
+  useEffect(()=>{
+    if(!busy){ setBusyElapsed(0); return undefined; }
+    if(!busyStartedAt) setBusyStartedAt(Date.now());
+    setBusyElapsed(Math.max(0, Math.floor((Date.now()-(busyStartedAt||Date.now()))/1000)));
+    const t=setInterval(()=>setBusyElapsed(Math.max(0, Math.floor((Date.now()-(busyStartedAt||Date.now()))/1000))),500);
+    return ()=>clearInterval(t);
+  },[busy,busyStartedAt]);
 
   // Auto-sync model list when active provider changes, without overwriting a valid user choice.
   useEffect(()=>{
@@ -167,7 +177,7 @@ export default function App(){
     const userMsg={role:'user',content:text,at:Date.now()};
     const baseMessages=[...(activeConv?.messages||[]), userMsg];
     patchConv(convId, c=>({...c, messages:baseMessages, title: conversationTitle(baseMessages)}));
-    setInput(''); setBusy(true);
+    setInput(''); setBusy(true); setBusyStartedAt(Date.now()); setBusyElapsed(0);
     try{
       const sources = await maybeSearch(text).catch(()=>[]);
       const sys = buildSystemPrompt(profile, progress) + (sources.length? '\n\nSumber web (Wikipedia ID+EN via API, pakai hanya bila relevan, sebut URL apa adanya, jangan karang sumber lain):\n'+sources.map((s,i)=>(i+1)+'. '+s.title+' — '+s.url+'\n'+(s.snippet||'')).join('\n') : '');
@@ -197,24 +207,33 @@ export default function App(){
       else friendly = msg + ' — cek API key, model, kuota, dan internet. Di menu Penyedia ada tombol Tes untuk diagnosis.';
       setErr(friendly);
       patchConv(convId, c=>({...c, messages:baseMessages}));
-    }finally{ setBusy(false); setTimeout(()=>inputRef.current?.focus(),60); }
+    }finally{ setBusy(false); setBusyStartedAt(0); setBusyElapsed(0); setTimeout(()=>inputRef.current?.focus(),60); }
   }
 
   async function requestQuiz(topicText){
-    if(!activeProvider){ setErr('Pilih provider dulu.'); setView('setup'); return; }
+    const rawTopic = String(topicText||'').trim();
+    if(!activeProvider){ setErr('Pilih provider dulu di menu Penyedia AI.'); setView('setup'); return; }
     if(!activeProvider.model){ setErr(providerDisplayName(activeProvider)+' belum punya model terpilih. Buka Penyedia AI untuk memilih model.'); setView('setup'); return; }
-    const topic=(topicText||'').trim() || (profile?.interests?.[0]||'materi terakhir');
-    setQuizBusy(true); setErr('');
+    const chatHasUserText = (activeConv?.messages||[]).some(m=>m.role==='user' && String(m.content||'').trim());
+    const topic = rawTopic || (profile?.interests?.[0]||'materi terakhir');
+    setQuizBusy(true); setErr(''); setNotice(chatHasUserText ? 'NORTH sedang membuat kuis tentang '+topic+'…' : 'NORTH sedang membuat kuis tentang '+topic+'…');
+    setView('chat'); setShowSidebar(true);
     try{
       const sys=buildSystemPrompt(profile,progress);
       const prompt='Buatkan kuis 5 soal multiple-choice tentang "'+topic+'" sesuai level user. Balas HANYA JSON: {"title":"...","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","difficulty":"mudah","topic":"..."}]} . Tepat 4 pilihan, tepat 1 benar, acak posisi jawaban benar, cocok dengan materi.';
-      const raw=await chatWithRetry(activeProvider,[{role:'user',content:prompt}],{system:sys,maxTokens:1800});
+      const raw=await chatWithRetry(activeProvider,[{role:'user',content:prompt}],{system:sys,maxTokens:2200,jsonMode:true});
       const quiz=normalizeQuiz(extractJSON(raw));
-      if(!quiz) throw new Error('Model tidak mengembalikan JSON kuis yang valid. Coba lagi atau minta "buat kuis 5 soal" di chat.');
+      if(!quiz) throw new Error('Model '+providerDisplayName(activeProvider)+' tidak mengembalikan JSON kuis yang valid. Coba model lain atau klik Buat kuis lagi. Balasan model: '+String(raw||'').slice(0,260));
       const convId=activeConvId||convs[0]?.id;
-      patchConv(convId, c=>({...c, messages:[...(c.messages||[]), {role:'assistant',content:'',quiz,at:Date.now()}]}));
-      setNotice('Kuis dibuat di chat.');
-    }catch(e){ setErr(e?.message||'Gagal membuat kuis') }
+      if(!convId) throw new Error('Percakapan aktif tidak ditemukan. Buat Chat baru lalu coba lagi.');
+      patchConv(convId, c=>({...c, messages:[...(c.messages||[]), {role:'assistant',content:'Kuis '+quiz.title+' siap. Kerjakan di bawah ini ya.',quiz,at:Date.now()}]}));
+      setNotice('Kuis '+quiz.title+' dibuat. Lihat di chat.');
+    }catch(e){
+      const detail = String(e?.message||e||'Gagal membuat kuis');
+      const friendly = detail.includes('JSON kuis') ? detail : 'Gagal membuat kuis: '+detail+'. Periksa model/kuota di Penyedia AI, lalu coba lagi.';
+      setErr(friendly);
+      setNotice('');
+    }
     finally{ setQuizBusy(false) }
   }
 
@@ -263,7 +282,7 @@ export default function App(){
       <div className="side">
         <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
           <img className="logo" src="/logo.png" alt="" width="34" height="34" onError={e=>{e.currentTarget.style.display='none'}} />
-          <h3 style={{margin:0}}>Ridge</h3>
+          <h3 style={{margin:0}}>NORTH</h3>
           <span className="mut" style={{fontSize:12}}>v{appVersion}</span>
         </div>
         <button className="pri" onClick={newConv}>+ Chat baru</button>
@@ -273,13 +292,13 @@ export default function App(){
         <button className={'txt'+(view==='progress'?' on':'')} onClick={()=>setView('progress')}>Progres · XP {progress.xp||0}</button>
         <button className={'txt'+(view==='settings'?' on':'')} onClick={()=>setView('settings')}>Pengaturan</button>
         <button className={'txt'+(view==='data'?' on':'')} onClick={()=>setView('data')}>Data lokal</button>
-        <div style={{borderTop:'1px solid rgba(255,255,255,.25)',marginTop:10,paddingTop:10}}>
-          <div className="mut" style={{fontSize:12,marginBottom:4}}>Percakapan</div>
-          <div className="trail">
+        <div className="convSection">
+          <div className="convSectionHead"><span>Percakapan</span><span className="convCount">{convs.length}</span></div>
+          <div className="trail convList">
             {convs.slice(0,14).map(c=>(
-              <div key={c.id} style={{display:'flex',gap:4,alignItems:'center'}}>
-                <button className={'txt convTitle'+(c.id===activeConv?.id?' on':'')} title={c.title||'Percakapan baru'} onClick={()=>{setActiveConvId(c.id);setView('chat')}}>{c.title||'Percakapan baru'}</button>
-                <button className="txt" title="Hapus" onClick={()=>deleteConv(c.id)}>×</button>
+              <div key={c.id} className={'convItem'+(c.id===activeConv?.id?' on':'')}>
+                <button className="convTitle" title={c.title||'Percakapan baru'} onClick={()=>{setActiveConvId(c.id);setView('chat')}}>{c.title||'Percakapan baru'}</button>
+                <button className="convDelete" title="Hapus percakapan" aria-label="Hapus percakapan" onClick={()=>deleteConv(c.id)}>×</button>
               </div>
             ))}
           </div>
@@ -291,7 +310,7 @@ export default function App(){
     <div className="main">
       <div className="top">
         <button className="burger" onClick={()=>setShowSidebar(s=>!s)} aria-label="Menu">☰</button>
-        <strong>Ridge — tutor belajar pribadi</strong>
+        <strong>NORTH — tutor belajar pribadi</strong>
         <span className="grow" />
         {activeProvider && <div style={{position:'relative'}}>
           <button className="switch" onClick={()=>setShowModels(s=>!s)}>
@@ -322,7 +341,7 @@ export default function App(){
             <button className="pick" onClick={()=>{setShowModels(false);setView('setup')}}>+ Kelola penyedia…</button>
           </div>}
         </div>}
-        <button onClick={()=>requestQuiz('')}>{quizBusy?'Membuat…':'Buat kuis'}</button>
+        <button onClick={()=>requestQuiz('')} disabled={quizBusy}>{quizBusy?'Membuat kuis…':'Buat kuis'}</button>
       </div>
 
       {err && <div className="banner err" role="alert">{err} <button className="txt" onClick={()=>setErr('')}>Tutup</button></div>}
@@ -338,12 +357,12 @@ export default function App(){
         {view==='onboarding' && <Onboarding profile={profile} setProfile={(p)=>{setProfile(p); setNotice('Profil belajar tersimpan.')}} onDone={()=>setView('chat')} />}
         {view==='profile' && <ProfileView profile={profile} setView={setView} />}
         {view==='settings' && <SettingsView settings={settings} setSettings={setSettings} activeProvider={activeProvider} setView={setView} />}
-        {view==='progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} />}
+        {view==='progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} setView={setView} />}
         {view==='data' && <DataView progress={progress} setProgress={setProgress} providers={providers} setProviders={setProviders} setNotice={setNotice} setErr={setErr} />}
         {view==='chat' && <>
           {!activeProvider && <div className="sheet">
             <h2>Hubungkan AI dulu</h2>
-            <p className="mut">Ridge tidak punya AI bawaan. Tambahkan salah satu: OpenAI / Gemini / DeepSeek / OpenRouter / Ollama lokal / endpoint kompatibel lain. API key disimpan hanya di perangkat ini.</p>
+            <p className="mut">NORTH tidak punya AI bawaan. Tambahkan salah satu: OpenAI / Gemini / DeepSeek / OpenRouter / Ollama lokal / endpoint kompatibel lain. API key disimpan hanya di perangkat ini.</p>
             <p style={{marginTop:12}}><button className="pri" onClick={()=>setView('setup')}>Tambah penyedia AI</button></p>
           </div>}
           {activeProvider && !profileDone && <div className="sheet" style={{marginBottom:16}}>
@@ -361,21 +380,21 @@ export default function App(){
             {(activeConv?.messages||[]).map((m,i)=> m.role==='user'
               ? <div key={i} className="me msg">{m.content}</div>
               : <div key={i} className="ai msg">
-                  {m.quiz ? <QuizCard quiz={m.quiz} onAnswer={handleQuizAnswer} /> : renderMD(m.content||'(kosong)')}
+                  {m.quiz ? <><p>{m.content}</p><QuizCard quiz={m.quiz} onAnswer={handleQuizAnswer} /></> : renderMD(m.content||'(kosong)')}
                   {m.content && m.content.length>400 && <div className="mut" style={{fontSize:12}}>Model: {activeProvider.model}</div>}
                 </div>
             )}
-            {busy && <div className="ai mut">Ridge sedang berpikir…</div>}
+            {busy && <div className="ai thinking" role="status"><span className="pulseDot" aria-hidden="true" />NORTH sedang berpikir… {busyElapsed} detik{busyElapsed>=20 ? ' — model besar/routing lambat, tetap tunggu atau berhenti lalu coba model lebih cepat' : ''}</div>}
           </div>}
         </>}
       </div>
 
       {view==='chat' && activeProvider && <form className="comp" onSubmit={e=>{e.preventDefault();sendChat()}}>
-        <input ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} placeholder={'Message Ridge… pakai '+(activeProvider.model||'model terpilih')} aria-label="Pesan untuk Ridge" />
+        <input ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} placeholder={'Message NORTH… pakai '+(activeProvider.model||'model terpilih')} aria-label="Pesan untuk NORTH" />
         <div className="row" style={{padding:'0 6px 6px'}}>
           <span className="mut" style={{fontSize:12}}>{providerDisplayName(activeProvider)} · {activeProvider.model}</span>
           <span className="grow" />
-          <button type="button" onClick={()=>requestQuiz(input.trim()||undefined)} disabled={quizBusy}>{quizBusy?'…':'Kuis dari pesan ini'}</button>
+          <button type="button" onClick={()=>requestQuiz(input.trim()||undefined)} disabled={quizBusy||busy}>{quizBusy?'Membuat kuis…':'Kuis dari pesan ini'}</button>
           <button className="pri" type="submit" disabled={busy||!input.trim()}>{busy?'Mengirim…':'Kirim'}</button>
         </div>
       </form>}
@@ -436,7 +455,7 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
   return <div className="col">
     <div className="sheet">
       <h1>Penyedia AI</h1>
-      <p>BYOK — bawa API key sendiri. Ridge tidak menyimpan key di server. Pilih satu penyedia aktif; ganti kapan saja tanpa menghapus chat/progres.</p>
+      <p>BYOK — bawa API key sendiri. NORTH tidak menyimpan key di server. Pilih satu penyedia aktif; ganti kapan saja tanpa menghapus chat/progres.</p>
       <p className="mut" style={{marginTop:8}}>Urutan setup: 1) Tambah penyedia → 2) Tempel API key → 3) Tes koneksi → 4) Ambil & pilih model → 5) Simpan. Untuk Ollama/LM Studio jalankan server lokalnya dulu.</p>
       <div style={{marginTop:16}}>
         {providers.length===0 && <p className="mut">Belum ada penyedia. Pilih di bawah ini.</p>}
@@ -532,91 +551,135 @@ function Onboarding({profile,setProfile,onDone}){
 function ProfileView({profile,setView}){
   const p = profile || {};
   const interests = [...(p.interests||[]), ...(p.interests2||[])].filter(Boolean);
-  const rows = [
-    ['Minat utama', interests.join(', ') || '-'],
-    ['Tujuan', p.objective || '-'],
-    ['Level saat ini', p.level || '-'],
-    ['Durasi harian', p.dailyMinutes || '-'],
-    ['Metode belajar', p.method || '-'],
-    ['Kedalaman penjelasan', p.depth || '-'],
-    ['Preferensi visual', (p.visual||[]).join(', ') || '-'],
-    ['Kuis', p.assessment || '-'],
-    ['Jadwal belajar', (p.schedule||[]).join(', ') || '-'],
-    ['Target 3–6 bulan', p.longterm || '-'],
-    ['Catatan pribadi', p.custom || '-'],
+  const chunks = [
+    { icon:'◈', title:'Yang mau dikejar', tone:'blue', rows:[['Tujuan', p.objective || '-'],['Target 3–6 bulan', p.longterm || '-']] },
+    { icon:'⬢', title:'Posisi sekarang', tone:'peach', rows:[['Level saat ini', p.level || '-'],['Durasi harian', p.dailyMinutes || '-']] },
+    { icon:'✦', title:'Gaya belajarmu', tone:'mint', rows:[['Metode belajar', p.method || '-'],['Kedalaman penjelasan', p.depth || '-'],['Kuis', p.assessment || '-']] },
+    { icon:'◎', title:'Biar tutor pas', tone:'lav', rows:[['Preferensi visual', (p.visual||[]).join(', ') || '-'],['Jadwal belajar', (p.schedule||[]).join(', ') || '-'],['Catatan pribadi', p.custom || '-']] },
   ];
-  return <div className="col"><div className="sheet">
-    <div className="eyebrow">Profil belajar</div>
-    <h1>{profile?'Ringkasan profil belajarmu':'Profil belajar belum lengkap'}</h1>
-    <p className="mut">Halaman ini menampilkan profil tersimpan. Untuk mengubah jawaban, jalankan onboarding lagi.</p>
-    <div style={{marginTop:16,display:'grid',gap:8}}>
-      {rows.map(([label,value])=>(
-        <div key={label} className="line" style={{alignItems:'flex-start'}}>
-          <span className="mut" style={{minWidth:170}}>{label}</span>
-          <b style={{textAlign:'right',flex:1}}>{value}</b>
-        </div>
+  return <div className="col pageWrap"><div className="sheet playfulSheet">
+    <div className="pageHero">
+      <div>
+        <div className="eyebrow">Profil belajar</div>
+        <h1>{profile?'Profil belajarmu, ringkas dan jelas':'Profil belajar belum lengkap'}</h1>
+        <p className="mut">Ini ringkasan profil tersimpan. Kalau mau ganti jawaban, jalankan onboarding lagi — isinya tidak berubah sampai kamu simpan ulang.</p>
+      </div>
+      <div className="heroBadge" aria-hidden="true">N</div>
+    </div>
+
+    <div className="interestRow">
+      <span className="interestLabel">Minat utama</span>
+      {interests.length ? interests.map(x=><span key={x} className="interestChip">{x}</span>) : <span className="mut">Belum dipilih</span>}
+    </div>
+
+    <div className="tileGrid">
+      {chunks.map(chunk=>(
+        <section key={chunk.title} className={'tileCard tone-'+chunk.tone}>
+          <div className="tileHead"><span className="tileIcon">{chunk.icon}</span><h3>{chunk.title}</h3></div>
+          {chunk.rows.map(([label,value])=>(
+            <div key={label} className="tileRow"><span>{label}</span><b>{value}</b></div>
+          ))}
+        </section>
       ))}
     </div>
-    <div className="row" style={{marginTop:18}}>
+
+    <div className="row pageActions">
       <button className="pri" onClick={()=>setView('onboarding')}>{profile?'Ubah lewat onboarding':'Mulai onboarding'}</button>
       <button onClick={()=>setView('chat')}>Tutor chat</button>
       <button onClick={()=>setView('progress')}>Lihat progres</button>
     </div>
-    {profile?.completedAt && <p className="mut" style={{marginTop:12,fontSize:12}}>Terakhir disimpan: {new Date(profile.completedAt).toLocaleString('id-ID')}</p>}
+    {profile?.completedAt && <p className="mut pageNote">Terakhir disimpan: {new Date(profile.completedAt).toLocaleString('id-ID')}</p>}
   </div></div>;
 }
 
 function SettingsView({settings,setSettings,activeProvider,setView}){
   const language = settings.language || 'id';
-  return <div className="col"><div className="sheet">
-    <div className="eyebrow">Pengaturan aplikasi</div>
-    <h1>Pengaturan</h1>
-    <p className="mut">Bahasa antarmuka dan perilaku aplikasi. Penyedia AI serta API key dikelola terpisah di menu Penyedia AI.</p>
+  return <div className="col pageWrap"><div className="sheet playfulSheet">
+    <div className="pageHero"><div>
+      <div className="eyebrow">Pengaturan aplikasi</div>
+      <h1>Atur NORTH sesuai caramu</h1>
+      <p className="mut">Bahasa antarmuka dan perilaku aplikasi. API key tetap dikelola aman di menu Penyedia AI.</p>
+    </div><div className="heroBadge" aria-hidden="true">⚙</div></div>
 
-    <h3 style={{marginTop:20}}>Bahasa</h3>
-    <label>Bahasa tutor dan antarmuka
-      <select className="field" value={language} onChange={e=>setSettings(s=>({...s, language:e.target.value}))}>
-        <option value="id">Bahasa Indonesia</option>
-        <option value="en">English</option>
-      </select>
-    </label>
-    <p className="mut" style={{marginTop:8}}>Preferensi ini tersimpan lokal. Tutor akan mengikuti bahasa percakapan terakhir.</p>
+    <div className="settingsGrid">
+      <section className="tileCard tone-blue">
+        <div className="tileHead"><span className="tileIcon">文</span><h3>Bahasa</h3></div>
+        <label>Bahasa tutor dan antarmuka
+          <select className="field" value={language} onChange={e=>setSettings(s=>({...s, language:e.target.value}))}>
+            <option value="id">Bahasa Indonesia</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <p className="mut">Tersimpan lokal. Tutor mengikuti bahasa percakapan terakhir.</p>
+      </section>
 
-    <h3 style={{marginTop:20}}>Penyedia aktif</h3>
-    {activeProvider ? <>
-      <div className="line"><span><b>{providerDisplayName(activeProvider)}</b><br/><span className="mut">{activeProvider.model || 'Model belum dipilih'}</span></span><span className="pill">Aktif</span></div>
-      <div className="row" style={{marginTop:10}}><button onClick={()=>setView('setup')}>Kelola penyedia & API key</button><button onClick={()=>setView('chat')}>Buka tutor chat</button></div>
-    </> : <p className="mut">Belum ada penyedia aktif. <button className="txt" onClick={()=>setView('setup')}>Hubungkan penyedia AI</button></p>}
+      <section className="tileCard tone-mint">
+        <div className="tileHead"><span className="tileIcon">◈</span><h3>Penyedia aktif</h3></div>
+        {activeProvider ? <>
+          <div className="providerSummary"><span><b>{providerDisplayName(activeProvider)}</b><br/><span className="mut">{activeProvider.model || 'Model belum dipilih'}</span></span><span className="pill">Aktif</span></div>
+          <div className="row"><button onClick={()=>setView('setup')}>Kelola penyedia & API key</button><button onClick={()=>setView('chat')}>Buka tutor chat</button></div>
+        </> : <p className="mut">Belum ada penyedia aktif. <button className="txt" onClick={()=>setView('setup')}>Hubungkan penyedia AI</button></p>}
+      </section>
 
-    <h3 style={{marginTop:20}}>Riset web</h3>
-    <label style={{display:'flex',gap:10,alignItems:'flex-start'}}>
-      <input type="checkbox" checked={settings.searchEnabled!==false} onChange={e=>setSettings(s=>({...s, searchEnabled:e.target.checked}))} />
-      <span><b>Aktifkan riset Wikipedia untuk pertanyaan faktual terbaru</b><br/><span className="mut">Hasil pencarian tempel ke konteks tutor. Sumber tetap wajib dibaca dari URL resmi.</span></span>
-    </label>
+      <section className="tileCard tone-peach">
+        <div className="tileHead"><span className="tileIcon">◎</span><h3>Riset web</h3></div>
+        <label className="checkRow">
+          <input type="checkbox" checked={settings.searchEnabled!==false} onChange={e=>setSettings(s=>({...s, searchEnabled:e.target.checked}))} />
+          <span><b>Aktifkan riset Wikipedia untuk pertanyaan faktual terbaru</b><br/><span className="mut">Hasil pencarian masuk konteks tutor. Baca URL sumbernya sebelum percaya penuh.</span></span>
+        </label>
+      </section>
 
-    <h3 style={{marginTop:20}}>Data lokal</h3>
-    <p className="mut">Chat, profil, progres, penyedia, dan API key tersimpan hanya di perangkat ini. Gunakan menu Data lokal untuk backup, pulihkan, atau hapus semuanya.</p>
-    <div className="row" style={{marginTop:10}}><button onClick={()=>setView('data')}>Buka Data lokal</button></div>
+      <section className="tileCard tone-lav">
+        <div className="tileHead"><span className="tileIcon">▣</span><h3>Data lokal</h3></div>
+        <p className="mut">Chat, profil, progres, penyedia, dan API key tersimpan hanya di perangkat ini.</p>
+        <div className="row"><button onClick={()=>setView('data')}>Buka Data lokal</button></div>
+      </section>
+    </div>
   </div></div>;
 }
 
-function ProgressView({progress,profile,accuracy}){
+function ProgressView({progress,profile,accuracy,setView}){
   const topics=Object.entries(progress.topics||{}).sort((a,b)=>b[1].seen-a[1].seen);
-  return <div className="col"><div className="sheet">
-    <h1>Progres belajar</h1>
-    <div className="statgrid">
-      <div className="stat"><b>{progress.xp||0} XP</b><span>Total poin</span></div>
-      <div className="stat"><b>{progress.streakDays||0} hari</b><span>Streak belajar</span></div>
-      <div className="stat"><b>{progress.quizCorrect||0}/{progress.quizTotal||0}</b><span>Kuis benar ({accuracy}%)</span></div>
-      <div className="stat"><b>{fmtMin(progress.totalStudyMinutes||0)}</b><span>Total waktu tercatat*</span></div>
+  const levelName = progress.xp>=500 ? 'Penjelajah lanjut' : progress.xp>=150 ? 'Makin lancar' : progress.xp>=40 ? 'Sudah jalan' : 'Baru mulai';
+  const nextMilestone = progress.xp>=500 ? 1000 : progress.xp>=150 ? 500 : progress.xp>=40 ? 150 : 40;
+  const milestonePct = Math.min(100, Math.round((progress.xp||0)/nextMilestone*100));
+  return <div className="col pageWrap"><div className="sheet playfulSheet">
+    <div className="pageHero"><div>
+      <div className="eyebrow">Progres belajar</div>
+      <h1>Sedikit-sedikit, jadi bukit</h1>
+      <p className="mut">Kuis benar +10 XP, kurang tepat +2 XP. Selesaikan kuis pertama untuk membuka badge pertamamu.</p>
+    </div><div className="heroBadge" aria-hidden="true">★</div></div>
+
+    <div className="progressTopGrid">
+      <section className="tileCard tone-blue progressLevelCard">
+        <div className="tileHead"><span className="tileIcon">⬢</span><h3>{levelName}</h3></div>
+        <div className="bigXp">{progress.xp||0} <span>XP</span></div>
+        <div className="meter" aria-label={'Progres menuju '+nextMilestone+' XP'}><span style={{width:milestonePct+'%'}} /></div>
+        <p className="mut">{progress.xp>=nextMilestone ? 'Target tercapai. Lanjut ke milestone berikutnya!' : ((nextMilestone-(progress.xp||0))+' XP lagi menuju '+nextMilestone+' XP')}</p>
+      </section>
+      <div className="miniStats">
+        <div className="stat tone-peach"><b>{progress.streakDays||0} hari</b><span>Streak belajar</span></div>
+        <div className="stat tone-mint"><b>{progress.quizCorrect||0}/{progress.quizTotal||0}</b><span>Kuis benar ({accuracy}%)</span></div>
+        <div className="stat tone-lav"><b>{fmtMin(progress.totalStudyMinutes||0)}</b><span>Waktu tercatat*</span></div>
+        <div className="stat tone-blue"><b>{(progress.badges||[]).length}</b><span>Badge terbuka</span></div>
+      </div>
     </div>
-    <p className="mut" style={{marginTop:8}}>XP: benar +10, kurang tepat +2. Badge: {(progress.badges||[]).join(', ')||'belum ada — selesaikan kuis pertama untuk mulai.'}</p>
-    <h3 style={{marginTop:16}}>Topik yang sudah diuji</h3>
-    {topics.length===0?<p className="mut">Belum ada kuis. Minta “buat kuis 5 soal” di chat.</p>:<div className="tw"><table><thead><tr><th>Topik</th><th>Dilihat</th><th>Benar</th></tr></thead><tbody>{topics.map(([t,v])=><tr key={t}><td>{t}</td><td>{v.seen}</td><td>{v.correct}</td></tr>)}</tbody></table></div>}
-    <h3 style={{marginTop:16}}>Perlu diulang</h3>
-    {(progress.mistakes||[]).length===0?<p className="mut">Belum ada kesalahan tercatat.</p>:<ul>{(progress.mistakes||[]).slice(-8).reverse().map((m,i)=><li key={i}><b>{m.topic}:</b> {m.question}</li>)}</ul>}
-    {profile && <><h3 style={{marginTop:16}}>Profil</h3><p className="mut">Minat: {[...(profile.interests||[]),...(profile.interests2||[])].join(', ')||'-'} · Level: {profile.level||'-'} · Harian: {profile.dailyMinutes||'-'} · Tujuan: {profile.objective||'-'}</p></>}
-    <p className="mut" style={{fontSize:12,marginTop:10}}>*Waktu tercatat per sesi chat, bukan pelacak waktu presisi.</p>
+
+    {(progress.badges||[]).length>0 && <div className="badgeRow">{progress.badges.map(b=><span key={b} className="badgeChip">★ {b}</span>)}</div>}
+
+    <div className="progressColumns">
+      <section className="tileCard tone-soft">
+        <div className="tileHead"><span className="tileIcon">◈</span><h3>Topik yang sudah diuji</h3></div>
+        {topics.length===0?<p className="mut">Belum ada kuis. Klik <b>Buat kuis</b> di chat untuk mulai.</p>:<div className="tw"><table><thead><tr><th>Topik</th><th>Dilihat</th><th>Benar</th></tr></thead><tbody>{topics.map(([t,v])=>{ const pct=v.seen?Math.round(v.correct/v.seen*100):0; return <tr key={t}><td>{t}</td><td>{v.seen}</td><td>{v.correct} ({pct}%)</td></tr> })}</tbody></table></div>}
+      </section>
+      <section className="tileCard tone-soft">
+        <div className="tileHead"><span className="tileIcon">↺</span><h3>Perlu diulang</h3></div>
+        {(progress.mistakes||[]).length===0?<p className="mut">Belum ada kesalahan tercatat. Aman untuk sekarang.</p>:<ul className="mistakeList">{(progress.mistakes||[]).slice(-8).reverse().map((m,i)=><li key={i}><b>{m.topic}:</b> {m.question}</li>)}</ul>}
+        {profile && <p className="mut profileLine">Fokusmu: {[...(profile.interests||[]),...(profile.interests2||[])].join(', ')||'-'} · Level: {profile.level||'-'} · Harian: {profile.dailyMinutes||'-'}</p>}
+        {setView && <div className="row"><button className="pri" onClick={()=>setView('chat')}>Lanjut belajar</button></div>}
+      </section>
+    </div>
+    <p className="mut pageNote">*Waktu tercatat per sesi chat, bukan pelacak waktu presisi.</p>
   </div></div>;
 }
 
@@ -624,7 +687,7 @@ function DataView({progress,setProgress,providers,setProviders,setNotice,setErr}
   const fileRef=useRef(null);
   function dl(){
     const blob=new Blob([JSON.stringify(store.exportAll(),null,2)],{type:'application/json'});
-    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='ridge-backup-'+today()+'.json'; a.click(); URL.revokeObjectURL(a.href);
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='north-backup-'+today()+'.json'; a.click(); URL.revokeObjectURL(a.href);
   }
   async function imp(ev){
     const f=ev.target.files?.[0]; if(!f) return;
@@ -632,16 +695,40 @@ function DataView({progress,setProgress,providers,setProviders,setNotice,setErr}
     catch(e){ setErr('Import gagal: '+(e?.message||e)) }
   }
   function wipe(){
-    if(!confirm('Hapus SEMUA data lokal Ridge (chat, progres, profil, provider/API key)? Tindakan ini tidak bisa dibatalkan.')) return;
+    if(!confirm('Hapus SEMUA data lokal NORTH (chat, progres, profil, provider/API key)? Tindakan ini tidak bisa dibatalkan.')) return;
     store.wipeAll(); setProgress(defaultProgress()); setProviders([]); location.reload();
   }
-  return <div className="col"><div className="sheet">
-    <h1>Data lokal</h1>
-    <p>Semua chat, progres, dan API key disimpan di perangkat ini (localStorage). Cloud hanya menerima isi percakapan untuk inferensi AI. Belum ada SQLite — lihat README untuk rencana migrasi.</p>
-    <div className="line"><span><b>Backup otomatis</b><br/><span className="mut">Terunduh manual sebagai JSON. Simpan di tempat aman — berisi API key.</span></span><button onClick={dl}>Unduh backup (.json)</button></div>
-    <div className="line"><span><b>Pulihkan</b><br/><span className="mut">Pilih file backup Ridge. Data sekarang akan ditimpa.</span></span><span><input ref={fileRef} type="file" accept="application/json" style={{display:'none'}} onChange={imp} /><button onClick={()=>fileRef.current?.click()}>Pilih file backup…</button></span></div>
-    <div className="line"><span><b>Hapus semua data</b><br/><span className="mut">Chat, profil, progres, dan key terhapus permanen dari browser/app ini.</span></span><button onClick={wipe}>Hapus semua data lokal</button></div>
-    <p className="mut" style={{marginTop:10}}>Penyedia terdaftar: {(providers||[]).length}. XP saat ini: {progress.xp||0}.</p>
+  return <div className="col pageWrap"><div className="sheet playfulSheet">
+    <div className="pageHero"><div>
+      <div className="eyebrow">Data lokal</div>
+      <h1>Datamu, di laptopmu saja</h1>
+      <p className="mut">Chat, progres, dan API key disimpan di perangkat ini. Cloud hanya menerima isi percakapan saat kamu mengirim pesan ke provider pilihanmu.</p>
+    </div><div className="heroBadge" aria-hidden="true">▣</div></div>
+
+    <div className="dataStats">
+      <div className="stat tone-blue"><b>{(providers||[]).length}</b><span>Penyedia terdaftar</span></div>
+      <div className="stat tone-peach"><b>{progress.xp||0} XP</b><span>XP saat ini</span></div>
+      <div className="stat tone-mint"><b>Privat</b><span>Tidak ada server NORTH</span></div>
+    </div>
+
+    <div className="dataActions">
+      <section className="tileCard tone-mint">
+        <div className="tileHead"><span className="tileIcon">↓</span><h3>Backup</h3></div>
+        <p className="mut">Unduh semua data sebagai JSON. Simpan di tempat aman — file ini berisi API key.</p>
+        <button onClick={dl}>Unduh backup (.json)</button>
+      </section>
+      <section className="tileCard tone-blue">
+        <div className="tileHead"><span className="tileIcon">↑</span><h3>Pulihkan</h3></div>
+        <p className="mut">Pilih file backup NORTH. Data sekarang akan ditimpa oleh isi file.</p>
+        <span><input ref={fileRef} type="file" accept="application/json" style={{display:'none'}} onChange={imp} /><button onClick={()=>fileRef.current?.click()}>Pilih file backup…</button></span>
+      </section>
+      <section className="tileCard tone-danger">
+        <div className="tileHead"><span className="tileIcon">!</span><h3>Hapus semua data</h3></div>
+        <p className="mut">Chat, profil, progres, dan key terhapus permanen dari aplikasi ini.</p>
+        <button className="dangerBtn" onClick={wipe}>Hapus semua data lokal</button>
+      </section>
+    </div>
+    <p className="mut pageNote">Penyimpanan masih localStorage. SQLite belum diterapkan — lihat README untuk rencana migrasinya.</p>
   </div></div>;
 }
 
@@ -650,7 +737,7 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   return <div className="welcomeScreen">
     <section className="welcomeCard">
       <img className="logo" src="/logo.png" alt="" width="84" height="84" onError={e=>{e.currentTarget.style.display='none'}} />
-      <div className="eyebrow">Selamat datang di Ridge</div>
+      <div className="eyebrow">Selamat datang di NORTH</div>
       <h1>Belajar satu-satu dengan tutor AI pribadimu</h1>
       <p className="mut">Hubungkan penyedia AI favoritmu, pilih model, lalu jawab pertanyaan profil singkat. Setelah itu tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>
 
@@ -668,7 +755,7 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
       </div>
 
       <button className="pri welcomeCta" onClick={onContinue}>Mulai — hubungkan AI provider</button>
-      <p className="mut" style={{marginTop:12,fontSize:13}}>API key hanya tersimpan di perangkat ini dan dikirim langsung ke provider pilihanmu. Ridge tidak punya AI bawaan.</p>
+      <p className="mut" style={{marginTop:12,fontSize:13}}>API key hanya tersimpan di perangkat ini dan dikirim langsung ke provider pilihanmu. NORTH tidak punya AI bawaan.</p>
       <p className="mut" style={{marginTop:8,fontSize:12}}>Versi aplikasi {appVersion}</p>
     </section>
   </div>;

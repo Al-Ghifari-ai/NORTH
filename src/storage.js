@@ -2,6 +2,18 @@
 // Keys are device-local. Export/import = full JSON backup.
 
 const K = {
+  providers:'north.providers.v2',
+  activeProviderId:'north.activeProviderId.v2',
+  profile:'north.profile.v2',
+  conversations:'north.conversations.v2',
+  activeConvId:'north.activeConvId.v2',
+  progress:'north.progress.v2',
+  settings:'north.settings.v2',
+};
+
+// NORTH rename dari Ridge: pindahkan data lama satu kali, jangan hapus legacy
+// (backup supaya pengguna tetap bisa pulih dari key lama bila perlu).
+const LEGACY = {
   providers:'ridge.providers.v2',
   activeProviderId:'ridge.activeProviderId.v2',
   profile:'ridge.profile.v2',
@@ -10,6 +22,17 @@ const K = {
   progress:'ridge.progress.v2',
   settings:'ridge.settings.v2',
 };
+function migrateLegacy(){
+  try{
+    Object.entries(K).forEach(([name,key])=>{
+      if(localStorage.getItem(key)==null){
+        const old=localStorage.getItem(LEGACY[name]);
+        if(old!=null) localStorage.setItem(key, old);
+      }
+    });
+  }catch(e){ console.warn('migrasi storage NORTH gagal sebagian', e) }
+}
+migrateLegacy();
 
 function read(key, fallback){
   try{ const v=localStorage.getItem(key); return v==null?structuredCloneSafe(fallback):JSON.parse(v); }catch{ return structuredCloneSafe(fallback) }
@@ -39,14 +62,21 @@ export const store = {
   exportAll(){
     const out={};
     Object.values(K).forEach(k=>{ try{ out[k]=JSON.parse(localStorage.getItem(k)||'null') }catch{ out[k]=null } });
-    out.exportedAt=new Date().toISOString(); out.app='Ridge'; out.version=2;
+    out.exportedAt=new Date().toISOString(); out.app='NORTH'; out.version=2;
     return out;
   },
   importAll(obj){
     if(!obj || typeof obj!=='object') throw new Error('File backup tidak valid.');
-    Object.entries(K).forEach(([name,key])=>{ if(obj[key]!==undefined) localStorage.setItem(key, JSON.stringify(obj[key])) });
+    // Terima backup NORTH (key baru) maupun backup Ridge lama (key lama).
+    Object.entries(K).forEach(([name,key])=>{
+      if(obj[key]!==undefined) localStorage.setItem(key, JSON.stringify(obj[key]));
+      else if(obj[LEGACY[name]]!==undefined) localStorage.setItem(key, JSON.stringify(obj[LEGACY[name]]));
+    });
   },
-  wipeAll(){ Object.values(K).forEach(k=>localStorage.removeItem(k)) },
+  wipeAll(){
+    Object.values(K).forEach(k=>localStorage.removeItem(k));
+    Object.values(LEGACY).forEach(k=>localStorage.removeItem(k));
+  },
 };
 
 export function defaultProgress(){
