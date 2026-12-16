@@ -61,6 +61,8 @@ th{background:#DCEDF8}pre{background:#10395E;color:#EAF6FF;border-radius:16px}
 .app{background:linear-gradient(#1F669C,#2A73AA 34%,#8CC4E4 68%,#F7E6D2 90%)}.main{background:none;position:static}
 .side{position:relative;z-index:1;margin:12px 0 12px 12px;border-radius:28px;background:#FFFAF0;color:#17395A;box-shadow:0 18px 40px rgba(14,58,97,.22);overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 24px);padding:14px 12px;gap:4px}
 .side.shut{margin-left:-248px}.side .mut{color:#5A7085;font-size:13px}
+.side .convTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.side .trail{max-height:300px;overflow-y:auto;padding-right:2px}
 .side button{box-shadow:none;min-height:40px}.side .txt{color:#17395A;display:flex;align-items:center;gap:10px}.side .txt:hover{background:#E8F3FA}.side .on{background:#DCEDF8;border-color:transparent}
 .side .pri{background:#17588C;border-color:#17588C;color:#fff;box-shadow:0 4px 0 #0E3A61;margin:6px 0 10px}
 .trail{margin-left:19px;border-left:2px dashed #B9D4E8;padding-left:6px}.side .trail .txt{width:100%;font-weight:400;font-size:14px}
@@ -90,6 +92,15 @@ html,body,#root{height:100%}
 .stat span{font-size:13px;color:#5B6975}
 .pill{display:inline-block;padding:2px 10px;border-radius:999px;background:#FFE0B8;font-size:12px;font-weight:600}
 .okline{background:#E7F6E9;border:1px solid #9ED3A8;border-radius:10px;padding:8px 12px;font-size:14px}
+.welcomeScreen{min-height:100vh;display:grid;place-items:center;padding:28px;background:linear-gradient(160deg,#123f66 0%,#1f669c 52%,#8cc4e4 100%)}
+.welcomeCard{width:min(560px,100%);background:#FFFAF0;color:#17395A;border-radius:28px;padding:34px;box-shadow:0 24px 70px rgba(8,40,70,.35)}
+.welcomeCard h1{font-size:38px;line-height:1.08;margin:8px 0 12px;text-wrap:balance}
+.welcomeCard .mut{color:#5A7085}
+.welcomeSteps{display:grid;gap:10px;margin:22px 0}
+.welcomeSteps div{display:flex;gap:12px;align-items:center;background:#E8F3FA;border-radius:16px;padding:12px 14px}
+.welcomeSteps b{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:#17588C;color:#fff}
+.welcomeCta{width:100%;padding:15px 20px;font-size:16px}
+.eyebrow{color:#397EAD;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 select.field,textarea.field{font:inherit}
 label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
 .comp textarea{width:100%;box-sizing:border-box;border:0;outline:0;padding:8px;background:transparent;resize:none;font:inherit}

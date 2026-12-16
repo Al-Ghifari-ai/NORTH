@@ -17,6 +17,33 @@ export const PROVIDER_TEMPLATES = [
   { id:'custom', name:'Custom OpenAI-compatible', type:'openai', baseUrl:'https://api.example.com/v1', models:['custom-model'], keyUrl:'', hint:'Endpoint kompatibel OpenAI /chat/completions.' },
 ];
 
+export const PROVIDER_DISPLAY_NAMES = {
+  openai:'OpenAI',
+  anthropic:'Claude',
+  gemini:'Gemini',
+  deepseek:'DeepSeek',
+  openrouter:'OpenRouter',
+  mistral:'Mistral',
+  nvidia:'NVIDIA',
+  kimi:'Kimi',
+  glm:'GLM',
+  ollama:'Ollama',
+  lmstudio:'LM Studio',
+  custom:'Custom',
+};
+
+export function providerDisplayName(p){
+  if(!p) return 'Provider AI';
+  if(p.templateId && PROVIDER_DISPLAY_NAMES[p.templateId]) return PROVIDER_DISPLAY_NAMES[p.templateId];
+  const id = String(p.id||'');
+  for(const key of Object.keys(PROVIDER_DISPLAY_NAMES)){
+    if(id.startsWith(key)) return PROVIDER_DISPLAY_NAMES[key];
+  }
+  const configuredName = String(p.name||'').trim();
+  if(configuredName && !/^myai$/i.test(configuredName)) return configuredName;
+  return 'Custom';
+}
+
 export function newProviderFromTemplate(tpl){
   return { id: tpl.id + '-' + Date.now().toString(36), templateId: tpl.id, name: tpl.name, type: tpl.type,
     baseUrl: tpl.baseUrl, apiKey:'', model: tpl.models[0]||'', models:[...(tpl.models||[])], customHeaders:{} };
@@ -24,23 +51,52 @@ export function newProviderFromTemplate(tpl){
 
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
+let tauriInvokePromise = null;
+async function tauriInvoke(command, args){
+  if(!tauriInvokePromise){
+    tauriInvokePromise = import('@tauri-apps/api/core').then(m=>m.invoke);
+  }
+  const invoke = await tauriInvokePromise;
+  return invoke(command, args);
+}
+
 async function fetchJSON(url, opts, timeoutMs=30000){
-  const ctrl = new AbortController();
-  const t = setTimeout(()=>ctrl.abort(), timeoutMs);
+  const clean = {...opts};
+  delete clean.signal;
+  const method = String(clean.method || 'GET').toUpperCase();
+  const headers = {};
+  Object.entries(clean.headers || {}).forEach(([k,v])=>{ if(k && v!==undefined && v!==null) headers[k]=String(v); });
+  const body = clean.body == null ? null : String(clean.body);
+
+  let status;
+  let text;
   try{
-    const res = await fetch(url, { ...opts, signal: ctrl.signal });
-    const text = await res.text();
-    let data=null; try{ data = text?JSON.parse(text):null }catch{ data=null }
-    if(!res.ok){
-      const msg = data?.error?.message || data?.error || text?.slice(0,300) || ('HTTP '+res.status);
-      const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg));
-      err.status=res.status; err.body=data; throw err;
+    const response = await tauriInvoke('http_request', {
+      request: { url, method, headers, body, timeoutMs: Math.max(1000, timeoutMs||30000) },
+    });
+    status = Number(response?.status || 0);
+    text = String(response?.body || '');
+  }catch(bridgeError){
+    // Browser/dev fallback. Packaged Tauri uses the native bridge above, bypassing WebView CORS.
+    const ctrl = new AbortController();
+    const timer = setTimeout(()=>ctrl.abort(), timeoutMs||30000);
+    try{
+      const res = await fetch(url, { ...clean, signal: ctrl.signal });
+      status = res.status;
+      text = await res.text();
+    }finally{ clearTimeout(timer); }
+    if(bridgeError && typeof bridgeError === 'string' && bridgeError.includes('cannot read')){
+      // Fall through to fetch result/error handling below.
     }
-    return data;
-  }catch(e){
-    if(e.name==='AbortError') throw new Error('Timeout '+Math.round(timeoutMs/1000)+' detik. Cek internet / base URL / CORS provider.');
-    throw e;
-  }finally{ clearTimeout(t) }
+  }
+
+  let data=null; try{ data = text?JSON.parse(text):null }catch{ data=null }
+  if(!status || status < 200 || status >= 300){
+    const msg = data?.error?.message || data?.error || text?.slice(0,300) || ('HTTP '+status);
+    const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg));
+    err.status=status; err.body=data; throw err;
+  }
+  return data;
 }
 
 function authHeaders(p){
@@ -94,7 +150,7 @@ export async function chatCompletion(p, messages, opts={}){
   if(!p) throw new Error('Belum ada provider aktif.');
   const base=(p.baseUrl||'').replace(/\/+$/,'');
   const model=p.model;
-  if(!model) throw new Error('Model belum dipilih untuk provider '+ (p.name||'') +'.');
+  if(!model) throw new Error('Model belum dipilih untuk '+providerDisplayName(p)+'.');
   const sys = opts.system || '';
   const msgs = sys ? [{role:'system',content:sys}, ...messages] : messages;
 

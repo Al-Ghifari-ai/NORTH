@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PROVIDER_TEMPLATES, newProviderFromTemplate, testConnection, chatWithRetry, webSearch, extractJSON } from './providers.js';
+import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const today = () => new Date().toISOString().slice(0,10);
+function conversationTitle(messages){
+  const first = (messages||[]).find(m=>m.role==='user')?.content;
+  const text = String(first||'Percakapan baru').replace(/\s+/g,' ').trim();
+  if(text.length<=72) return text || 'Percakapan baru';
+  return text.slice(0,72).replace(/\s+\S*$/,'').trim() || text.slice(0,72);
+}
 const fmtMin = m => { m=Math.round(m||0); return m>=60 ? Math.floor(m/60)+' jam '+String(m%60).padStart(2,'0')+' mnt' : m+' menit' };
 // Light markdown: **bold**, `code`, - bullets, paragraphs. No heading soup. Escapes HTML first.
 // Light markdown renderer. Input is HTML-escaped before any tags are added,
@@ -68,7 +74,7 @@ export default function App(){
   const [activeConvId,setActiveConvId]=useState(()=>store.getActiveConvId());
   const [progress,setProgress]=useState(()=>{ const p=store.getProgress(); return {...defaultProgress(),...p}; });
   const [settings,setSettings]=useState(()=>store.getSettings());
-  const [view,setView]=useState('welcome'); // welcome | chat | setup | onboarding | progress | data
+  const [view,setView]=useState('welcome'); // welcome | chat | setup | onboarding | profile | settings | progress | data
   const [input,setInput]=useState('');
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState('');
@@ -121,14 +127,7 @@ export default function App(){
     return ()=>{ cancelled = true; };
   },[activeProvider?.id, activeProvider?.baseUrl, activeProvider?.model, providers]);
 
-  // Flow control: welcome -> setup -> onboarding -> chat. Existing users skip welcome.
-  useEffect(()=>{
-    if(view!=='welcome') return;
-    if(providers.length===0){ setView('setup'); return; }
-    if(!profile){ setView('onboarding'); return; }
-    setView('chat');
-    setShowSidebar(true);
-  },[view, providers.length, profile]);
+  // Welcome selalu tampil saat aplikasi dibuka. Routing lanjutannya ditangani onContinue di WelcomeScreen.
 
   // Show sidebar after provider + profile ready
   useEffect(()=>{
@@ -136,7 +135,7 @@ export default function App(){
   },[activeProvider, profile, view]);
 
   function saveConvs(nextConvs, convId, nextMessages){
-    const list = nextConvs.map(c=> c.id===convId? {...c, messages: nextMessages, title: (nextMessages.find(m=>m.role==='user')?.content||'Percakapan baru').slice(0,48)} : c);
+    const list = nextConvs.map(c=> c.id===convId? {...c, messages: nextMessages, title: conversationTitle(nextMessages)} : c);
     setConvs(list);
   }
   function patchConv(convId, updater){
@@ -163,7 +162,7 @@ export default function App(){
     if(!convId) return;
     const userMsg={role:'user',content:text,at:Date.now()};
     const baseMessages=[...(activeConv?.messages||[]), userMsg];
-    patchConv(convId, c=>({...c, messages:baseMessages, title: baseMessages.find(m=>m.role==='user')?.content?.slice(0,48)||c.title}));
+    patchConv(convId, c=>({...c, messages:baseMessages, title: conversationTitle(baseMessages)}));
     setInput(''); setBusy(true);
     try{
       const sources = await maybeSearch(text).catch(()=>[]);
@@ -181,14 +180,17 @@ export default function App(){
     }catch(e){
       const msg = String(e?.message||e||'Gagal menghubungi AI');
       let friendly = msg;
-      if(/fetch|network|Failed to fetch/i.test(msg)) {
-        friendly = 'Tidak bisa menjangkau '+(activeProvider.name||'provider')+' ('+(activeProvider.baseUrl||'')+'). Untuk model '+(activeProvider.model||'-')+', periksa internet, base URL, dan izin CORS provider. Tombol Tes di Penyedia AI memakai endpoint yang sama untuk diagnosis.';
+      if(!activeProvider.model){
+        friendly = providerDisplayName(activeProvider)+' belum punya model terpilih. Buka Penyedia AI, klik Ubah, lalu Ambil model atau isi nama model.';
+      }
+      else if(/fetch|network|Failed to fetch/i.test(msg)) {
+        friendly = 'Tidak bisa menjangkau '+providerDisplayName(activeProvider)+'. Untuk model '+(activeProvider.model||'-')+', periksa internet, alamat endpoint, dan apakah server provider sedang berjalan. Tombol Tes di Penyedia AI memakai endpoint yang sama untuk diagnosis.';
       }
       else if(/401|403|unauthorized|invalid.*key|authentication/i.test(msg)) friendly = 'API key salah/expired — periksa key di menu Penyedia, lalu Tes koneksi.';
       else if(/429|rate.limit|quota/i.test(msg)) friendly = 'Kuota habis / rate limit — tunggu atau upgrade plan penyedia.';
-      else if(/model|not found|404/i.test(msg)) friendly = 'Model tidak ditemukan — di menu Penyedia, klik Ambil model lalu pilih yang tersedia.';
-      else if(/CORS|cross.origin/i.test(msg)) friendly = 'Provider menolak CORS — coba endpoint lain (mis. OpenRouter) atau jalankan Ollama dengan OLLAMA_ORIGINS=*.';
-      else friendly = msg + ' — cek API key, model, kuota, internet, dan CORS provider. Di menu Penyedia ada tombol Tes untuk diagnosis.';
+      else if(/model|not found|404/i.test(msg)) friendly = 'Model tidak ditemukan — di menu Penyedia, klik Ambil model lalu pilih yang tersedia untuk '+providerDisplayName(activeProvider)+'.';
+      else if(/CORS|cross.origin/i.test(msg)) friendly = 'Koneksi browser ditolak provider. Di v0.4 request provider lewat backend aplikasi; bila masih gagal, periksa alamat endpoint dan status server provider.';
+      else friendly = msg + ' — cek API key, model, kuota, dan internet. Di menu Penyedia ada tombol Tes untuk diagnosis.';
       setErr(friendly);
       patchConv(convId, c=>({...c, messages:baseMessages}));
     }finally{ setBusy(false); setTimeout(()=>inputRef.current?.focus(),60); }
@@ -196,6 +198,7 @@ export default function App(){
 
   async function requestQuiz(topicText){
     if(!activeProvider){ setErr('Pilih provider dulu.'); setView('setup'); return; }
+    if(!activeProvider.model){ setErr(providerDisplayName(activeProvider)+' belum punya model terpilih. Buka Penyedia AI untuk memilih model.'); setView('setup'); return; }
     const topic=(topicText||'').trim() || (profile?.interests?.[0]||'materi terakhir');
     setQuizBusy(true); setErr('');
     try{
@@ -244,7 +247,11 @@ export default function App(){
   const accuracy = progress.quizTotal? Math.round(100*progress.quizCorrect/progress.quizTotal):0;
 
   if(view==='welcome'){
-    return <WelcomeScreen setView={setView} />;
+    return <WelcomeScreen settings={settings} setSettings={setSettings} onContinue={()=>{
+      if(providers.length===0) setView('setup');
+      else if(!profile) setView('onboarding');
+      else { setShowSidebar(true); setView('chat'); }
+    }} />;
   }
 
   return <div className="app">
@@ -258,15 +265,16 @@ export default function App(){
         <button className="pri" onClick={newConv}>+ Chat baru</button>
         <button className={'txt'+(view==='chat'?' on':'')} onClick={()=>setView('chat')}>Tutor chat</button>
         <button className={'txt'+(view==='setup'?' on':'')} onClick={()=>setView('setup')}>Penyedia AI {!activeProvider?'•':''}</button>
-        <button className={'txt'+(view==='onboarding'?' on':'')} onClick={()=>setView('onboarding')}>{profileDone?'Profil belajar':'Onboarding'}</button>
+        <button className={'txt'+(view==='profile'||view==='onboarding'?' on':'')} onClick={()=>setView('profile')}>Profil belajar</button>
         <button className={'txt'+(view==='progress'?' on':'')} onClick={()=>setView('progress')}>Progres · XP {progress.xp||0}</button>
+        <button className={'txt'+(view==='settings'?' on':'')} onClick={()=>setView('settings')}>Pengaturan</button>
         <button className={'txt'+(view==='data'?' on':'')} onClick={()=>setView('data')}>Data lokal</button>
         <div style={{borderTop:'1px solid rgba(255,255,255,.25)',marginTop:10,paddingTop:10}}>
           <div className="mut" style={{fontSize:12,marginBottom:4}}>Percakapan</div>
           <div className="trail">
             {convs.slice(0,14).map(c=>(
               <div key={c.id} style={{display:'flex',gap:4,alignItems:'center'}}>
-                <button className={'txt'+(c.id===activeConv?.id?' on':'')} style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} onClick={()=>{setActiveConvId(c.id);setView('chat')}}>{c.title||'Percakapan baru'}</button>
+                <button className={'txt convTitle'+(c.id===activeConv?.id?' on':'')} title={c.title||'Percakapan baru'} onClick={()=>{setActiveConvId(c.id);setView('chat')}}>{c.title||'Percakapan baru'}</button>
                 <button className="txt" title="Hapus" onClick={()=>deleteConv(c.id)}>×</button>
               </div>
             ))}
@@ -283,7 +291,7 @@ export default function App(){
         <span className="grow" />
         {activeProvider && <div style={{position:'relative'}}>
           <button className="switch" onClick={()=>setShowModels(s=>!s)}>
-            <span><b>{activeProvider.name}</b><br/><span className="mut" style={{fontSize:12}}>
+            <span><b>{providerDisplayName(activeProvider)}</b><br/><span className="mut" style={{fontSize:12}}>
               {activeProvider.model ? activeProvider.model : 'Model tidak dipilih — klik untuk pilih'}
             </span></span><span>▾</span>
           </button>
@@ -293,7 +301,7 @@ export default function App(){
                 <button className={"pick"+(p.id===activeProvider.id?' on':'')} onClick={()=>{setActiveId(p.id);setShowModels(false)}} style={{width:'100%',textAlign:'left',display:'flex',alignItems:'center',gap:10,padding:'10px 12px'}}>
                   <span className="dot" style={{background:'#397EAD'}}></span>
                   <div>
-                    <div><b>{p.name}</b></div>
+                    <div><b>{providerDisplayName(p)}</b></div>
                     <div className="mut" style={{fontSize:12}}>{p.model || 'Belum ada model — klik Kelola penyedia untuk set model'}</div>
                   </div>
                 </button>
@@ -324,6 +332,8 @@ export default function App(){
           else { setView('setup'); }
         }} />}
         {view==='onboarding' && <Onboarding profile={profile} setProfile={(p)=>{setProfile(p); setNotice('Profil belajar tersimpan.')}} onDone={()=>setView('chat')} />}
+        {view==='profile' && <ProfileView profile={profile} setView={setView} />}
+        {view==='settings' && <SettingsView settings={settings} setSettings={setSettings} activeProvider={activeProvider} setView={setView} />}
         {view==='progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} />}
         {view==='data' && <DataView progress={progress} setProgress={setProgress} providers={providers} setProviders={setProviders} setNotice={setNotice} setErr={setErr} />}
         {view==='chat' && <>
@@ -359,7 +369,7 @@ export default function App(){
       {view==='chat' && activeProvider && <form className="comp" onSubmit={e=>{e.preventDefault();sendChat()}}>
         <input ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} placeholder={'Message Ridge… pakai '+(activeProvider.model||'model terpilih')} aria-label="Pesan untuk Ridge" />
         <div className="row" style={{padding:'0 6px 6px'}}>
-          <span className="mut" style={{fontSize:12}}>{activeProvider.name} · {activeProvider.model}</span>
+          <span className="mut" style={{fontSize:12}}>{providerDisplayName(activeProvider)} · {activeProvider.model}</span>
           <span className="grow" />
           <button type="button" onClick={()=>requestQuiz(input.trim()||undefined)} disabled={quizBusy}>{quizBusy?'…':'Kuis dari pesan ini'}</button>
           <button className="pri" type="submit" disabled={busy||!input.trim()}>{busy?'Mengirim…':'Kirim'}</button>
@@ -383,7 +393,7 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
       return exists ? prev.map(p=>p.id===provider.id ? provider : p) : [...prev, provider];
     });
     setActiveId(provider.id);
-    setNotice('Penyedia "'+provider.name+'" tersimpan & aktif. Model: '+(provider.model||'-'));
+    setNotice('Penyedia "'+providerDisplayName(provider)+'" tersimpan & aktif. Model: '+(provider.model||'-'));
     setDraft(null);
     onDone?.(provider);
   }
@@ -428,10 +438,10 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
         {providers.length===0 && <p className="mut">Belum ada penyedia. Pilih di bawah ini.</p>}
         {providers.map(p=>(
           <div key={p.id} className="line">
-            <span><b>{p.name}</b> <span className="mut">{p.model||'(model belum dipilih)'} · {p.baseUrl}</span></span>
+            <span><b>{providerDisplayName(p)}</b> <span className="mut">{p.model||'(model belum dipilih)'}</span></span>
             <span className="row">
               {p.id===activeId && <span className="pill">Aktif</span>}
-              <button onClick={()=>{setActiveId(p.id);setNotice('Aktif: '+p.name)}}>Aktifkan</button>
+              <button onClick={()=>{setActiveId(p.id);setNotice('Aktif: '+providerDisplayName(p))}}>Aktifkan</button>
               <button onClick={()=>{setDraft({...p});setTestMsg('')}}>Ubah</button>
               <button onClick={()=>{setProviders(prev=>prev.filter(x=>x.id!==p.id)); if(activeId===p.id) setActiveId(null)}}>Hapus</button>
             </span>
@@ -440,12 +450,12 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
       </div>
       <h3 style={{marginTop:20}}>Tambah penyedia</h3>
       <div className="opt" style={{marginTop:8}}>{PROVIDER_TEMPLATES.map(t=>(
-        <button key={t.id} onClick={()=>addFrom(t)}><b>{t.name}</b><br/><span className="mut" style={{fontSize:12}}>{t.baseUrl}</span></button>
+        <button key={t.id} onClick={()=>addFrom(t)}><b>{PROVIDER_DISPLAY_NAMES[t.id]||t.name}</b></button>
       ))}</div>
     </div>
 
     {draft && <div className="sheet" style={{marginTop:16}}>
-      <h2>{draft.name}</h2>
+      <h2>{providerDisplayName(draft)}</h2>
       <p className="mut">{(PROVIDER_TEMPLATES.find(t=>t.id===draft.templateId)?.hint)||''}</p>
       <div style={{display:'grid',gap:10,marginTop:12}}>
         <label>Nama tampilan<br/><input className="field" style={{width:'100%'}} value={draft.name} onChange={e=>update({name:e.target.value})} /></label>
@@ -515,6 +525,77 @@ function Onboarding({profile,setProfile,onDone}){
   </div></div>;
 }
 
+function ProfileView({profile,setView}){
+  const p = profile || {};
+  const interests = [...(p.interests||[]), ...(p.interests2||[])].filter(Boolean);
+  const rows = [
+    ['Minat utama', interests.join(', ') || '-'],
+    ['Tujuan', p.objective || '-'],
+    ['Level saat ini', p.level || '-'],
+    ['Durasi harian', p.dailyMinutes || '-'],
+    ['Metode belajar', p.method || '-'],
+    ['Kedalaman penjelasan', p.depth || '-'],
+    ['Preferensi visual', (p.visual||[]).join(', ') || '-'],
+    ['Kuis', p.assessment || '-'],
+    ['Jadwal belajar', (p.schedule||[]).join(', ') || '-'],
+    ['Target 3–6 bulan', p.longterm || '-'],
+    ['Catatan pribadi', p.custom || '-'],
+  ];
+  return <div className="col"><div className="sheet">
+    <div className="eyebrow">Profil belajar</div>
+    <h1>{profile?'Ringkasan profil belajarmu':'Profil belajar belum lengkap'}</h1>
+    <p className="mut">Halaman ini menampilkan profil tersimpan. Untuk mengubah jawaban, jalankan onboarding lagi.</p>
+    <div style={{marginTop:16,display:'grid',gap:8}}>
+      {rows.map(([label,value])=>(
+        <div key={label} className="line" style={{alignItems:'flex-start'}}>
+          <span className="mut" style={{minWidth:170}}>{label}</span>
+          <b style={{textAlign:'right',flex:1}}>{value}</b>
+        </div>
+      ))}
+    </div>
+    <div className="row" style={{marginTop:18}}>
+      <button className="pri" onClick={()=>setView('onboarding')}>{profile?'Ubah lewat onboarding':'Mulai onboarding'}</button>
+      <button onClick={()=>setView('chat')}>Tutor chat</button>
+      <button onClick={()=>setView('progress')}>Lihat progres</button>
+    </div>
+    {profile?.completedAt && <p className="mut" style={{marginTop:12,fontSize:12}}>Terakhir disimpan: {new Date(profile.completedAt).toLocaleString('id-ID')}</p>}
+  </div></div>;
+}
+
+function SettingsView({settings,setSettings,activeProvider,setView}){
+  const language = settings.language || 'id';
+  return <div className="col"><div className="sheet">
+    <div className="eyebrow">Pengaturan aplikasi</div>
+    <h1>Pengaturan</h1>
+    <p className="mut">Bahasa antarmuka dan perilaku aplikasi. Penyedia AI serta API key dikelola terpisah di menu Penyedia AI.</p>
+
+    <h3 style={{marginTop:20}}>Bahasa</h3>
+    <label>Bahasa tutor dan antarmuka
+      <select className="field" value={language} onChange={e=>setSettings(s=>({...s, language:e.target.value}))}>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+    <p className="mut" style={{marginTop:8}}>Preferensi ini tersimpan lokal. Tutor akan mengikuti bahasa percakapan terakhir.</p>
+
+    <h3 style={{marginTop:20}}>Penyedia aktif</h3>
+    {activeProvider ? <>
+      <div className="line"><span><b>{providerDisplayName(activeProvider)}</b><br/><span className="mut">{activeProvider.model || 'Model belum dipilih'}</span></span><span className="pill">Aktif</span></div>
+      <div className="row" style={{marginTop:10}}><button onClick={()=>setView('setup')}>Kelola penyedia & API key</button><button onClick={()=>setView('chat')}>Buka tutor chat</button></div>
+    </> : <p className="mut">Belum ada penyedia aktif. <button className="txt" onClick={()=>setView('setup')}>Hubungkan penyedia AI</button></p>}
+
+    <h3 style={{marginTop:20}}>Riset web</h3>
+    <label style={{display:'flex',gap:10,alignItems:'flex-start'}}>
+      <input type="checkbox" checked={settings.searchEnabled!==false} onChange={e=>setSettings(s=>({...s, searchEnabled:e.target.checked}))} />
+      <span><b>Aktifkan riset Wikipedia untuk pertanyaan faktual terbaru</b><br/><span className="mut">Hasil pencarian tempel ke konteks tutor. Sumber tetap wajib dibaca dari URL resmi.</span></span>
+    </label>
+
+    <h3 style={{marginTop:20}}>Data lokal</h3>
+    <p className="mut">Chat, profil, progres, penyedia, dan API key tersimpan hanya di perangkat ini. Gunakan menu Data lokal untuk backup, pulihkan, atau hapus semuanya.</p>
+    <div className="row" style={{marginTop:10}}><button onClick={()=>setView('data')}>Buka Data lokal</button></div>
+  </div></div>;
+}
+
 function ProgressView({progress,profile,accuracy}){
   const topics=Object.entries(progress.topics||{}).sort((a,b)=>b[1].seen-a[1].seen);
   return <div className="col"><div className="sheet">
@@ -560,18 +641,31 @@ function DataView({progress,setProgress,providers,setProviders,setNotice,setErr}
   </div></div>;
 }
 
-function WelcomeScreen({setView}){
-  return <div className="col" style={{alignItems:'center',justifyContent:'center',height:'100vh',padding:20}}>
-    <div className="sky" style={{textAlign:'center',maxWidth:480}}>
-      <img className="logo" src="/logo.png" alt="" width="80" height="80" onError={e=>{e.currentTarget.style.display='none'}} />
-      <h1>Ridge</h1>
-      <p className="mut">Tutor belajar pribadi. BYOK — bawa API key sendiri. Tidak ada AI bawaan, tidak ada server Ridge.</p>
-      <div style={{marginTop:24}}>
-        <button className="pri" style={{fontSize:'17px',padding:'14px 28px',width:'100%',maxWidth:320}} onClick={()=>setView('setup')}>Hubungkan AI Provider</button>
-        <p className="mut" style={{marginTop:12,fontSize:14}}>Langkah 1/2: Pilih penyedia (OpenAI, Gemini, DeepSeek, OpenRouter, Ollama lokal, dst) → tempel API key → Tes koneksi → Pilih model.</p>
+function WelcomeScreen({settings,setSettings,onContinue}){
+  const language = settings?.language || 'id';
+  return <div className="welcomeScreen">
+    <section className="welcomeCard">
+      <img className="logo" src="/logo.png" alt="" width="84" height="84" onError={e=>{e.currentTarget.style.display='none'}} />
+      <div className="eyebrow">Selamat datang di Ridge</div>
+      <h1>Belajar satu-satu dengan tutor AI pribadimu</h1>
+      <p className="mut">Hubungkan penyedia AI favoritmu, pilih model, lalu jawab pertanyaan profil singkat. Setelah itu tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>
+
+      <label style={{marginTop:18}}>Bahasa
+        <select className="field" value={language} onChange={e=>setSettings(s=>({...s, language:e.target.value}))}>
+          <option value="id">Bahasa Indonesia</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+
+      <div className="welcomeSteps">
+        <div><b>1</b><span>Hubungkan AI provider dan tes koneksi</span></div>
+        <div><b>2</b><span>Pilih model dari daftar provider</span></div>
+        <div><b>3</b><span>Onboarding profil, lalu langsung chat</span></div>
       </div>
-      <hr style={{border:0,borderTop:'1px solid #E6ECEF',margin:'24px 0'}}/>
-      <p className="mut" style={{fontSize:13}}>Selanjutnya: Onboarding ±10 soal → Profil belajar → Chat + Kuis + Progres.</p>
-    </div>
+
+      <button className="pri welcomeCta" onClick={onContinue}>Mulai — hubungkan AI provider</button>
+      <p className="mut" style={{marginTop:12,fontSize:13}}>API key hanya tersimpan di perangkat ini dan dikirim langsung ke provider pilihanmu. Ridge tidak punya AI bawaan.</p>
+      <p className="mut" style={{marginTop:8,fontSize:12}}>Versi aplikasi 0.4.0</p>
+    </section>
   </div>;
 }
