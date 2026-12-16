@@ -3,7 +3,8 @@
 // Keys live only in localStorage on this device. Never hardcode keys here.
 
 export const PROVIDER_TEMPLATES = [
-  { id:'openai', name:'OpenAI', type:'openai', baseUrl:'https://api.openai.com/v1', models:['gpt-4o-mini','gpt-4o','gpt-4.1-mini'], keyUrl:'https://platform.openai.com/api-keys', hint:'Pakai API key dari platform.openai.com. Bukan langganan ChatGPT Plus.' },
+  { id:'openai', name:'OpenAI / ChatGPT', type:'openai', baseUrl:'https://api.openai.com/v1', models:['gpt-4o-mini','gpt-4o','gpt-4.1-mini'], keyUrl:'https://platform.openai.com/api-keys', hint:'API key OpenAI. Bukan langganan ChatGPT Plus.' },
+  { id:'codex', name:'Codex (OpenAI API)', type:'openai', baseUrl:'https://api.openai.com/v1', models:['gpt-4o-mini','gpt-4o'], keyUrl:'https://platform.openai.com/api-keys', hint:'Endpoint API OpenAI yang sama dengan OpenAI. Login ChatGPT Plus/Pro saja tidak bisa dipakai — tetap butuh API key dari platform.openai.com.' },
   { id:'anthropic', name:'Anthropic (Claude)', type:'anthropic', baseUrl:'https://api.anthropic.com', models:['claude-3-5-sonnet-latest','claude-3-5-haiku-latest'], keyUrl:'https://console.anthropic.com/settings/keys', hint:'API key Anthropic. Header khusus x-api-key + anthropic-version.' },
   { id:'gemini', name:'Google Gemini', type:'gemini', baseUrl:'https://generativelanguage.googleapis.com/v1beta', models:['gemini-2.0-flash','gemini-1.5-flash'], keyUrl:'https://aistudio.google.com/apikey', hint:'API key dari AI Studio. Model dipanggil lewat endpoint native Gemini.' },
   { id:'deepseek', name:'DeepSeek', type:'openai', baseUrl:'https://api.deepseek.com/v1', models:['deepseek-chat','deepseek-reasoner'], keyUrl:'https://platform.deepseek.com/api_keys', hint:'API key DeepSeek. OpenAI-compatible.' },
@@ -19,6 +20,7 @@ export const PROVIDER_TEMPLATES = [
 
 export const PROVIDER_DISPLAY_NAMES = {
   openai:'OpenAI',
+  codex:'Codex',
   anthropic:'Claude',
   gemini:'Gemini',
   deepseek:'DeepSeek',
@@ -47,6 +49,21 @@ export function providerDisplayName(p){
 export function newProviderFromTemplate(tpl){
   return { id: tpl.id + '-' + Date.now().toString(36), templateId: tpl.id, name: tpl.name, type: tpl.type,
     baseUrl: tpl.baseUrl, apiKey:'', model: tpl.models[0]||'', models:[...(tpl.models||[])], customHeaders:{} };
+}
+
+// Hanya Custom yang menampilkan base URL + pilihan model ke pengguna.
+// Provider bawaan (Claude, Gemini, OpenAI/Codex, dst.) endpoint-nya tetap
+// dari template; model diambil otomatis dari /models saat menghubungkan.
+export function isCustomProvider(p){
+  return !p || p.templateId === 'custom' || (!p.templateId && !PROVIDER_DISPLAY_NAMES[String(p.type||'')]);
+}
+export function isLocalProvider(p){
+  return p && (p.templateId === 'ollama' || p.templateId === 'lmstudio');
+}
+export function pickDefaultModel(models, current){
+  const list = (models||[]).filter(Boolean);
+  if(current && list.includes(current)) return current;
+  return list.find(m=>!/embed|whisper|tts|rerank|moderation|transcri|parakeet|diariz/i.test(m)) || list[0] || '';
 }
 
 const sleep = ms => new Promise(r=>setTimeout(r,ms));

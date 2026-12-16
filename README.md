@@ -1,11 +1,21 @@
-# NORTH — Personal AI Learning Platform (v0.5.0)
+# NORTH — Personal AI Learning Platform (v0.6.0)
 
 Desktop app (Tauri + React + Vite) untuk belajar dengan satu tutor chat.
 Bawa API key sendiri (BYOK) — tidak ada server NORTH, tidak ada AI bawaan.
 Nama aplikasi sebelumnya Ridge; data `ridge.*` dimigrasikan otomatis ke
 `north.*` saat pertama dibuka, tanpa kehilangan chat/profil/progres.
 
-## Fitur yang berfungsi (v0.5.0)
+## Fitur yang berfungsi (v0.6.0)
+
+- **Ikon aplikasi**: logo pegunungan dari pemilik (`public/logo.png` →
+  `src-tauri/icons/*`, termasuk welcome hero beranimasi halus).
+- **Provider BYOK simpel**: pilih penyedia (OpenAI/Codex, Claude, Gemini,
+  DeepSeek, OpenRouter, Mistral, NVIDIA NIM, Moonshot/Kimi, Zhipu/GLM,
+  Ollama lokal, LM Studio lokal, Custom) → tempel API key → **Hubungkan**.
+  Model diambil otomatis dari `/models`; provider bawaan tidak menampilkan
+  base URL/pilihan model. Hanya Custom yang bebas base URL + model.
+  Codex memakai endpoint API OpenAI yang sama — login ChatGPT Plus/Pro
+  saja tidak bisa dipakai, tetap butuh API key platform.openai.com.
 
 - **Provider BYOK**: OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, OpenRouter,
   Mistral, NVIDIA NIM, Moonshot/Kimi, Zhipu/GLM, Ollama lokal, LM Studio lokal,

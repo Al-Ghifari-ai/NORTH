@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-const APP_VERSION_FALLBACK = '0.5.0';
-import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON } from './providers.js';
+const APP_VERSION_FALLBACK = '0.6.0';
+import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON, isCustomProvider, isLocalProvider, pickDefaultModel } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
 
@@ -114,11 +114,14 @@ export default function App(){
     return ()=>clearInterval(t);
   },[busy,busyStartedAt]);
 
-  // Auto-sync model list when active provider changes, without overwriting a valid user choice.
+  // Auto-sync HANYA untuk Custom (endpoint bebas seperti localhost:20128).
+  // Provider bawaan menentukan modelnya sendiri dari /models saat dihubungkan;
+  // tidak ada pilihan model manual di UI.
   useEffect(()=>{
-    if(!activeProvider || !activeProvider.baseUrl) return;
-    const providerId = activeProvider.id;
+    if(!activeProvider || !isCustomProvider(activeProvider)) return;
     const baseUrl = activeProvider.baseUrl;
+    if(!baseUrl) return;
+    const providerId = activeProvider.id;
     const currentModel = activeProvider.model;
     const knownModels = Array.isArray(activeProvider.models) ? activeProvider.models : [];
     const needsSync = !knownModels.length || (currentModel && !knownModels.includes(currentModel));
@@ -131,12 +134,12 @@ export default function App(){
         if(cancelled || !r.models?.length) return;
         setProviders(prev=>prev.map(p=>{
           if(p.id!==providerId) return p;
-          const selected = (p.model && r.models.includes(p.model)) ? p.model : r.models[0];
+          const selected = pickDefaultModel(r.models, p.model);
           if(JSON.stringify(p.models||[])===JSON.stringify(r.models) && p.model===selected) return p;
           return {...p, models:r.models, model:selected};
         }));
-        setNotice('Daftar model penyedia diperbarui.');
-      }catch(e){ /* Keep the saved provider editable in Penyedia AI if refresh fails. */ }
+        setNotice('Daftar model Custom diperbarui.');
+      }catch(e){ /* tetap bisa diedit di Penyedia AI bila refresh gagal */ }
     })();
     return ()=>{ cancelled = true; };
   },[activeProvider?.id, activeProvider?.baseUrl, activeProvider?.model, providers]);
@@ -325,10 +328,10 @@ export default function App(){
                   <span className="dot" style={{background:'#397EAD'}}></span>
                   <div>
                     <div><b>{providerDisplayName(p)}</b></div>
-                    <div className="mut" style={{fontSize:12}}>{p.model || 'Belum ada model — klik Kelola penyedia untuk set model'}</div>
+                    <div className="mut" style={{fontSize:12}}>{p.model || (isCustomProvider(p) ? 'Pilih model di Kelola penyedia' : 'Model otomatis dari provider')}</div>
                   </div>
                 </button>
-                {p.models && p.models.length > 0 && p.id===activeProvider.id && (
+                {isCustomProvider(p) && p.models && p.models.length > 0 && p.id===activeProvider.id && (
                   <div style={{padding:'0 12px 8px'}}>
                     <select className="field" style={{width:'100%',fontSize:12}} value={p.model||''} onChange={e=>setProviders(prev=>prev.map(x=>x.id===p.id?{...x,model:e.target.value}:x))} onClick={e=>e.stopPropagation()}>
                       <option value="">— Pilih model —</option>
@@ -404,9 +407,8 @@ export default function App(){
 
 function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,setErr,onDone}){
   const [draft,setDraft]=useState(null);
-  const [testing,setTesting]=useState(false);
+  const [connecting,setConnecting]=useState(false);
   const [testMsg,setTestMsg]=useState('');
-  const [fetchingModels,setFetchingModels]=useState(false);
 
   function addFrom(tpl){ const p=newProviderFromTemplate(tpl); setDraft(p); setTestMsg(''); }
   function update(patch){ setDraft(d=>d?{...d,...patch}:d); setTestMsg(''); }
@@ -420,43 +422,43 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
     setDraft(null);
     onDone?.(provider);
   }
-  function save(){
+  // Alur utama: tempel API key → Hubungkan → tes + ambil model + simpan otomatis.
+  // Provider bawaan tidak menampilkan base URL / pilihan model; hanya Custom yang bebas.
+  async function connect(){
+    if(!draft || connecting) return;
+    const custom = isCustomProvider(draft);
+    const local = isLocalProvider(draft);
+    if(custom && !draft.baseUrl?.trim()){ setErr('Base URL wajib diisi untuk Custom.'); return; }
+    if(!local && !draft.apiKey?.trim() && draft.type!=='gemini'){ setErr('Tempel API key dulu, baru klik Hubungkan.'); return; }
+    if(draft.type==='gemini' && !draft.apiKey?.trim()){ setErr('Tempel API key Gemini dulu, baru klik Hubungkan.'); return; }
+    setConnecting(true); setTestMsg(''); setErr('');
+    try{
+      const r = await testConnection(draft);
+      const locked = {...draft, models:r.models||draft.models||[], model: pickDefaultModel(r.models, draft.model) || draft.model || ''};
+      setTestMsg('Terhubung. Model otomatis: '+(locked.model||'dari provider')+'.');
+      persistProvider(locked);
+    }catch(e){
+      // Bawaan tetap bisa disimpan bila pengguna sudah yakin key-nya; Custom wajib model terbukti.
+      if(!custom && draft.apiKey?.trim()){
+        setTestMsg('');
+        persistProvider({...draft, models:draft.models||[], model: draft.model || (PROVIDER_TEMPLATES.find(t=>t.id===draft.templateId)?.models?.[0] || '')});
+        setErr('Peringatan: tes otomatis gagal ('+(e?.message||e)+'). Penyedia tetap disimpan; periksa API key di Ubah bila chat gagal.');
+      }else{
+        setErr('Gagal menghubungkan: '+(e?.message||e));
+      }
+    }finally{ setConnecting(false) }
+  }
+  function saveOnly(){
     if(!draft) return;
-    if(!draft.baseUrl?.trim()){ setErr('Base URL wajib diisi.'); return; }
-    if(draft.model?.trim()){ persistProvider({...draft, model:draft.model.trim()}); return; }
-    (async ()=>{
-      try{
-        const r = await testConnection(draft);
-        if(r.models?.length){ persistProvider({...draft, models:r.models, model:r.models[0]}); return; }
-        setErr('Model belum dipilih. Klik Ambil model, atau isi nama model secara manual.');
-      }catch(e){ setErr('Model belum dipilih dan daftar model tidak bisa diambil: '+(e?.message||e)); }
-    })();
-  }
-  async function doTest(){
-    if(!draft) return; setTesting(true); setTestMsg(''); setErr('');
-    try{
-      const r=await testConnection(draft);
-      if(r.models?.length) setDraft(d=>({...d, models:r.models, model: r.models.includes(d.model)?d.model:(r.models[0]||d.model)}));
-      setTestMsg('Terhubung. '+(r.models?.length||0)+' model ditemukan. Pilih model lalu Simpan.');
-      setNotice('Koneksi berhasil.');
-    }catch(e){ setTestMsg(''); setErr('Tes gagal: '+(e?.message||e)); }
-    finally{ setTesting(false) }
-  }
-  async function doFetchModels(){
-    if(!draft) return; setFetchingModels(true); setErr('');
-    try{
-      const r=await testConnection(draft);
-      if(r.models?.length){ setDraft(d=>({...d,models:r.models})); setNotice(r.models.length+' model dimuat. Pilih di dropdown.'); }
-      else setErr('Penyedia tidak memberi daftar model. Isi model manual.');
-    }catch(e){ setErr(e?.message||'Gagal ambil model') }
-    finally{ setFetchingModels(false) }
+    if(isCustomProvider(draft) && !draft.baseUrl?.trim()){ setErr('Base URL wajib diisi untuk Custom.'); return; }
+    persistProvider({...draft, model: draft.model?.trim() || pickDefaultModel(draft.models, draft.model) || draft.model || ''});
   }
 
   return <div className="col">
     <div className="sheet">
       <h1>Penyedia AI</h1>
       <p>BYOK — bawa API key sendiri. NORTH tidak menyimpan key di server. Pilih satu penyedia aktif; ganti kapan saja tanpa menghapus chat/progres.</p>
-      <p className="mut" style={{marginTop:8}}>Urutan setup: 1) Tambah penyedia → 2) Tempel API key → 3) Tes koneksi → 4) Ambil & pilih model → 5) Simpan. Untuk Ollama/LM Studio jalankan server lokalnya dulu.</p>
+      <p className="mut" style={{marginTop:8}}>Pilih penyedia → tempel API key → klik <b>Hubungkan</b>. Model diambil otomatis dari provider; tidak perlu pilih manual. Untuk Ollama/LM Studio jalankan server lokalnya dulu. Hanya <b>Custom</b> yang perlu base URL + pilihan model.</p>
       <div style={{marginTop:16}}>
         {providers.length===0 && <p className="mut">Belum ada penyedia. Pilih di bawah ini.</p>}
         {providers.map(p=>(
@@ -481,26 +483,39 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
       <h2>{providerDisplayName(draft)}</h2>
       <p className="mut">{(PROVIDER_TEMPLATES.find(t=>t.id===draft.templateId)?.hint)||''}</p>
       <div style={{display:'grid',gap:10,marginTop:12}}>
-        <label>Nama tampilan<br/><input className="field" style={{width:'100%'}} value={draft.name} onChange={e=>update({name:e.target.value})} /></label>
-        <label>Base URL<br/><input className="field" style={{width:'100%'}} value={draft.baseUrl} onChange={e=>update({baseUrl:e.target.value})} /></label>
-        <label>API key <span className="mut">(kosongkan untuk Ollama/LM Studio tanpa key)</span><br/>
-          <input className="field" style={{width:'100%'}} type="password" autoComplete="off" placeholder="Tempel API key di sini" value={draft.apiKey||''} onChange={e=>update({apiKey:e.target.value})} />
-        </label>
-        {(draft.templateId==='custom') && <label>Header kustom (JSON, opsional)<br/><textarea className="field" style={{width:'100%',minHeight:56}} defaultValue={JSON.stringify(draft.customHeaders||{},null,2)} onBlur={e=>{ try{ update({customHeaders:JSON.parse(e.target.value||'{}')}) }catch{ setErr('Header kustom harus JSON valid.') } }} /></label>}
-        <label>Model<br/>
-          <div className="row"><input className="field" style={{flex:1}} value={draft.model||''} onChange={e=>update({model:e.target.value})} placeholder="mis. gpt-4o-mini" />
-          <button type="button" onClick={doFetchModels} disabled={fetchingModels}>{fetchingModels?'Mengambil…':'Ambil model'}</button></div>
-        </label>
-        {(draft.models||[]).length>0 && <label>Pilih dari daftar ({draft.models.length})<br/>
-          <select className="field" style={{width:'100%'}} value={draft.model||''} onChange={e=>update({model:e.target.value})}>{draft.models.map(m=><option key={m} value={m}>{m}</option>)}</select>
-        </label>}
+        {!isCustomProvider(draft) && !isLocalProvider(draft) && <>
+          <label>API key<br/>
+            <input className="field" style={{width:'100%'}} type="password" autoComplete="off" placeholder="Tempel API key di sini" value={draft.apiKey||''} onChange={e=>update({apiKey:e.target.value})} />
+          </label>
+          <p className="mut" style={{fontSize:13}}>Endpoint ditentukan {providerDisplayName(draft)}. Model diambil otomatis saat kamu klik Hubungkan. <a href={(PROVIDER_TEMPLATES.find(t=>t.id===draft.templateId)?.keyUrl)||'#'} target="_blank" rel="noreferrer">Ambil API key ↗</a></p>
+        </>}
+        {isLocalProvider(draft) && <>
+          <label>API key <span className="mut">(opsional — kosongkan bila server lokalmu tanpa key)</span><br/>
+            <input className="field" style={{width:'100%'}} type="password" autoComplete="off" placeholder="Kosongkan bila tanpa key" value={draft.apiKey||''} onChange={e=>update({apiKey:e.target.value})} />
+          </label>
+          <p className="mut" style={{fontSize:13}}>Server lokal harus sudah berjalan sebelum Hubungkan. Model diambil otomatis dari servermu.</p>
+        </>}
+        {isCustomProvider(draft) && <>
+          <label>Nama tampilan<br/><input className="field" style={{width:'100%'}} value={draft.name} onChange={e=>update({name:e.target.value})} /></label>
+          <label>Base URL<br/><input className="field" style={{width:'100%'}} value={draft.baseUrl} onChange={e=>update({baseUrl:e.target.value})} placeholder="mis. http://localhost:20128/v1" /></label>
+          <label>API key <span className="mut">(kosongkan bila endpoint-mu tanpa key)</span><br/>
+            <input className="field" style={{width:'100%'}} type="password" autoComplete="off" placeholder="Tempel API key di sini" value={draft.apiKey||''} onChange={e=>update({apiKey:e.target.value})} />
+          </label>
+          <label>Header kustom (JSON, opsional)<br/><textarea className="field" style={{width:'100%',minHeight:56}} defaultValue={JSON.stringify(draft.customHeaders||{},null,2)} onBlur={e=>{ try{ update({customHeaders:JSON.parse(e.target.value||'{}')}) }catch{ setErr('Header kustom harus JSON valid.') } }} /></label>
+          <label>Model<br/>
+            <input className="field" style={{width:'100%'}} value={draft.model||''} onChange={e=>update({model:e.target.value})} placeholder="mis. nama-model dari endpoint-mu" />
+          </label>
+          {(draft.models||[]).length>0 && <label>Pilih dari daftar ({draft.models.length})<br/>
+            <select className="field" style={{width:'100%'}} value={draft.model||''} onChange={e=>update({model:e.target.value})}>{draft.models.map(m=><option key={m} value={m}>{m}</option>)}</select>
+          </label>}
+        </>}
         {testMsg && <p className="okline">{testMsg}</p>}
         <div className="row">
-          <button type="button" onClick={doTest} disabled={testing}>{testing?'Mentes…':'Tes koneksi'}</button>
+          <button className="pri" type="button" onClick={connect} disabled={connecting}>{connecting?'Menghubungkan…':'Hubungkan'}</button>
           <a className="mut" href={(PROVIDER_TEMPLATES.find(t=>t.id===draft.templateId)?.keyUrl)||'#'} target="_blank" rel="noreferrer">Ambil API key ↗</a>
           <span className="grow" />
           <button type="button" onClick={()=>setDraft(null)}>Batal</button>
-          <button className="pri" type="button" onClick={save}>Simpan & aktifkan</button>
+          {isCustomProvider(draft) && <button type="button" onClick={saveOnly}>Simpan tanpa tes</button>}
         </div>
         <p className="mut" style={{fontSize:12}}>Key hanya disimpan di localStorage perangkat ini dan dikirim langsung ke endpoint penyedia. Jangan tempel key di chat publik.</p>
       </div>
@@ -736,10 +751,13 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   const language = settings?.language || 'id';
   return <div className="welcomeScreen">
     <section className="welcomeCard">
-      <img className="logo" src="/logo.png" alt="" width="84" height="84" onError={e=>{e.currentTarget.style.display='none'}} />
+      <div className="heroArt" aria-hidden="true">
+        <img className="heroLogo" src="/logo.png" alt="" onError={e=>{e.currentTarget.style.display='none'}} />
+        <span className="heroShine" />
+      </div>
       <div className="eyebrow">Selamat datang di NORTH</div>
       <h1>Belajar satu-satu dengan tutor AI pribadimu</h1>
-      <p className="mut">Hubungkan penyedia AI favoritmu, pilih model, lalu jawab pertanyaan profil singkat. Setelah itu tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>
+      <p className="mut">Hubungkan penyedia AI favoritmu sekali klik, lalu jawab pertanyaan profil singkat. Tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>
 
       <label style={{marginTop:18}}>Bahasa
         <select className="field" value={language} onChange={e=>setSettings(s=>({...s, language:e.target.value}))}>
@@ -749,9 +767,9 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
       </label>
 
       <div className="welcomeSteps">
-        <div><b>1</b><span>Hubungkan AI provider dan tes koneksi</span></div>
-        <div><b>2</b><span>Pilih model dari daftar provider</span></div>
-        <div><b>3</b><span>Onboarding profil, lalu langsung chat</span></div>
+        <div><b>1</b><span>Hubungkan AI provider — model diambil otomatis</span></div>
+        <div><b>2</b><span>Onboarding profil singkat</span></div>
+        <div><b>3</b><span>Langsung chat dan buat kuis</span></div>
       </div>
 
       <button className="pri welcomeCta" onClick={onContinue}>Mulai — hubungkan AI provider</button>
