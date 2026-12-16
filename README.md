@@ -57,7 +57,7 @@ NORTH adalah **desktop app belajar pribadi** yang menghubungkanmu ke penyedia AI
 
 | Versi | File | SHA256 | Catatan |
 |-------|------|--------|---------|
-| **v0.5.5** | [`NORTH_0.5.5_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.5.5/NORTH_0.5.5_x64-setup.exe) | `PLACEHOLDER_SHA256_WILL_UPDATE_AFTER_BUILD` | NSIS installer |
+| **v0.5.5** | [`NORTH_0.5.5_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.5.5/NORTH_0.5.5_x64-setup.exe) | `39fa639f1a4855226b7cb695a0b33d89a3bb721f40fb12350df8a06a787ffe10` | NSIS installer |
 | Latest | [GitHub Releases](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | — | Selalu gunakan release terbaru |
 
 **Cara install:** Jalankan `.exe` → Next → Install → Finish. SmartScreen: *More info → Run anyway*.
