@@ -1,4 +1,4 @@
-# NORTH — Personal AI Learning Platform (v0.6.0)
+# NORTH — Personal AI Learning Platform (v0.5.1)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="120" height="120" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
@@ -24,7 +24,7 @@ NORTH adalah **desktop app belajar pribadi** yang menghubungkanmu ke penyedia AI
 
 ---
 
-## ✨ Fitur Utama (v0.6.0)
+## ✨ Fitur Utama (v0.5.1)
 
 | Fitur | Deskripsi |
 |-------|-----------|
