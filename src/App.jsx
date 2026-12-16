@@ -68,14 +68,14 @@ export default function App(){
   const [activeConvId,setActiveConvId]=useState(()=>store.getActiveConvId());
   const [progress,setProgress]=useState(()=>{ const p=store.getProgress(); return {...defaultProgress(),...p}; });
   const [settings,setSettings]=useState(()=>store.getSettings());
-  const [view,setView]=useState('chat'); // chat | setup | onboarding | progress | data
+  const [view,setView]=useState('welcome'); // welcome | chat | setup | onboarding | progress | data
   const [input,setInput]=useState('');
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState('');
   const [notice,setNotice]=useState('');
   const [showModels,setShowModels]=useState(false);
   const [quizBusy,setQuizBusy]=useState(false);
-  const [showSidebar,setShowSidebar]=useState(true);
+  const [showSidebar,setShowSidebar]=useState(false); // false sampai provider aktif
   const scrollRef=useRef(null);
   const inputRef=useRef(null);
 
@@ -94,12 +94,34 @@ export default function App(){
   useEffect(()=>{ const el=scrollRef.current; if(el) el.scrollTop=el.scrollHeight },[activeConv?.messages?.length, view, busy]);
   useEffect(()=>{ if(notice){ const t=setTimeout(()=>setNotice(''),4000); return ()=>clearTimeout(t) } },[notice]);
 
-  // First run: if no provider, show setup. If provider but no profile, onboarding in setup flow.
+  // Auto-fetch models when active provider changes (if model missing or empty)
   useEffect(()=>{
-    if(providers.length===0) setView('setup');
-    else if(!profile) setView('onboarding');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[]);
+    if(activeProvider && activeProvider.baseUrl && !activeProvider.model){
+      (async ()=>{
+        try{
+          const r = await testConnection(activeProvider);
+          if(r.models?.length){
+            setProviders(prev=>prev.map(p=> p.id===activeProvider.id ? {...p, models:r.models, model:r.models[0]} : p));
+            setNotice('Model otomatis dipilih: '+r.models[0]);
+          }
+        }catch(e){ /* silent, user bisa manual ambil model di menu Penyedia */ }
+      })();
+    }
+  },[activeProvider?.id, activeProvider?.baseUrl, activeProvider?.model]);
+
+  // Flow control: welcome → setup → onboarding → chat
+  useEffect(()=>{
+    if(view!=='welcome') return;
+    if(providers.length===0){ setView('setup'); return; }
+    if(!profile){ setView('onboarding'); return; }
+    setView('chat');
+    setShowSidebar(true);
+  },[view, providers.length, profile]);
+
+  // Show sidebar after provider + profile ready
+  useEffect(()=>{
+    if(activeProvider && profile && view==='chat') setShowSidebar(true);
+  },[activeProvider, profile, view]);
 
   function saveConvs(nextConvs, convId, nextMessages){
     const list = nextConvs.map(c=> c.id===convId? {...c, messages: nextMessages, title: (nextMessages.find(m=>m.role==='user')?.content||'Percakapan baru').slice(0,48)} : c);
@@ -145,7 +167,15 @@ export default function App(){
       patchConv(convId, c=>({...c, messages:[...baseMessages, assistantMsg]}));
       setProgress(prev=>touchStudy(prev, today()));
     }catch(e){
-      setErr((e?.message||'Gagal menghubungi AI') + ' — cek API key, model, kuota, internet, dan CORS provider. Di menu Penyedia ada tombol Tes untuk diagnosis.');
+      const msg = String(e?.message||e||'Gagal menghubungi AI');
+      let friendly = msg;
+      if(/fetch|network|Failed to fetch/i.test(msg)) friendly = 'Jaringan gagal — cek internet, atau provider memblokir CORS dari origin app. Coba Ollama dengan OLLAMA_ORIGINS=* atau gunakan OpenRouter.';
+      else if(/401|403|unauthorized|invalid.*key|authentication/i.test(msg)) friendly = 'API key salah/expired — periksa key di menu Penyedia, lalu Tes koneksi.';
+      else if(/429|rate.limit|quota/i.test(msg)) friendly = 'Kuota habis / rate limit — tunggu atau upgrade plan penyedia.';
+      else if(/model|not found|404/i.test(msg)) friendly = 'Model tidak ditemukan — di menu Penyedia, klik Ambil model lalu pilih yang tersedia.';
+      else if(/CORS|cross.origin/i.test(msg)) friendly = 'Provider menolak CORS — coba endpoint lain (mis. OpenRouter) atau jalankan Ollama dengan OLLAMA_ORIGINS=*.';
+      else friendly = msg + ' — cek API key, model, kuota, internet, dan CORS provider. Di menu Penyedia ada tombol Tes untuk diagnosis.';
+      setErr(friendly);
       patchConv(convId, c=>({...c, messages:baseMessages}));
     }finally{ setBusy(false); setTimeout(()=>inputRef.current?.focus(),60); }
   }
@@ -199,6 +229,10 @@ export default function App(){
   const profileDone = !!profile;
   const accuracy = progress.quizTotal? Math.round(100*progress.quizCorrect/progress.quizTotal):0;
 
+  if(view==='welcome'){
+    return <WelcomeScreen setView={setView} />;
+  }
+
   return <div className="app">
     {showSidebar && <>
       <div className="side">
@@ -235,13 +269,29 @@ export default function App(){
         <span className="grow" />
         {activeProvider && <div style={{position:'relative'}}>
           <button className="switch" onClick={()=>setShowModels(s=>!s)}>
-            <span><b>{activeProvider.name}</b><br/><span className="mut" style={{fontSize:12}}>{activeProvider.model||'pilih model'}</span></span><span>▾</span>
+            <span><b>{activeProvider.name}</b><br/><span className="mut" style={{fontSize:12}}>
+              {activeProvider.model ? activeProvider.model : 'Model tidak dipilih — klik untuk pilih'}
+            </span></span><span>▾</span>
           </button>
-          {showModels && <div className="pop" style={{right:0,top:'calc(100% + 8px)',width:300}}>
+          {showModels && <div className="pop" style={{right:0,top:'calc(100% + 8px)',width:320}}>
             {providers.map(p=>(
-              <button key={p.id} className={'pick'+(p.id===activeProvider.id?' on':'')} onClick={()=>{setActiveId(p.id);setShowModels(false)}}>
-                <span className="dot" style={{background:'#397EAD'}}></span><span><b>{p.name}</b><br/><span className="mut">{p.model||'belum ada model'}</span></span>
-              </button>
+              <div key={p.id}>
+                <button className={"pick"+(p.id===activeProvider.id?' on':'')} onClick={()=>{setActiveId(p.id);setShowModels(false)}} style={{width:'100%',textAlign:'left',display:'flex',alignItems:'center',gap:10,padding:'10px 12px'}}>
+                  <span className="dot" style={{background:'#397EAD'}}></span>
+                  <div>
+                    <div><b>{p.name}</b></div>
+                    <div className="mut" style={{fontSize:12}}>{p.model || 'Belum ada model — klik Kelola penyedia untuk set model'}</div>
+                  </div>
+                </button>
+                {p.models && p.models.length > 0 && p.id===activeProvider.id && (
+                  <div style={{padding:'0 12px 8px'}}>
+                    <select className="field" style={{width:'100%',fontSize:12}} value={p.model||''} onChange={e=>setProviders(prev=>prev.map(x=>x.id===p.id?{...x,model:e.target.value}:x))} onClick={e=>e.stopPropagation()}>
+                      <option value="">— Pilih model —</option>
+                      {p.models.map(m=><option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
             ))}
             <button className="pick" onClick={()=>{setShowModels(false);setView('setup')}}>+ Kelola penyedia…</button>
           </div>}
@@ -311,7 +361,22 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
   function save(){
     if(!draft) return;
     if(!draft.baseUrl?.trim()){ setErr('Base URL wajib diisi.'); return; }
-    if(!draft.model?.trim()){ setErr('Pilih / isi model dulu. Pakai tombol Ambil model dari penyedia setelah Tes.'); return; }
+    if(!draft.model?.trim()){
+      // Auto-fetch models if not selected yet
+      (async ()=>{
+        try{
+          const r = await testConnection(draft);
+          if(r.models?.length){
+            const fixed = {...draft, models:r.models, model:r.models[0]};
+            setProviders(prev=>{ const exists=prev.some(p=>p.id===draft.id); const next=exists?prev.map(p=>p.id===draft.id?fixed:p):[...prev,fixed]; return next; });
+            setActiveId(draft.id); setNotice('Penyedia "'+draft.name+'" tersimpan & aktif. Model: '+r.models[0]); setDraft(null);
+          } else {
+            setErr('Pilih / isi model dulu. Pakai tombol Ambil model dari penyedia setelah Tes.');
+          }
+        }catch(e){ setErr('Pilih / isi model dulu. Pakai tombol Ambil model dari penyedia setelah Tes.'); }
+      })();
+      return;
+    }
     setProviders(prev=>{ const exists=prev.some(p=>p.id===draft.id); const next=exists?prev.map(p=>p.id===draft.id?draft:p):[...prev,draft]; return next; });
     setActiveId(draft.id); setNotice('Penyedia "'+draft.name+'" tersimpan & aktif.'); setDraft(null);
   }
@@ -408,9 +473,9 @@ function Onboarding({profile,setProfile,onDone}){
   function next(){
     if(idx<ONBOARDING.length-1){ setIdx(idx+1); return; }
     const final={...answers, custom:custom.trim()||undefined, completedAt:new Date().toISOString()};
-    setProfile(final); setNoticeOnDone(final);
+    setProfile(final);
+    onDone?.(final);
   }
-  function setNoticeOnDone(){ /* parent notice handled by caller via setProfile effect */ }
   const canNext = isMulti ? selected.length>0 : !!val;
   return <div className="col"><div className="sheet">
     <div className="mut">Onboarding {idx+1} dari {ONBOARDING.length} — bukan ujian, cuma biar tutor pas.</div>
@@ -474,4 +539,20 @@ function DataView({progress,setProgress,providers,setProviders,setNotice,setErr}
     <div className="line"><span><b>Hapus semua data</b><br/><span className="mut">Chat, profil, progres, dan key terhapus permanen dari browser/app ini.</span></span><button onClick={wipe}>Hapus semua data lokal</button></div>
     <p className="mut" style={{marginTop:10}}>Penyedia terdaftar: {(providers||[]).length}. XP saat ini: {progress.xp||0}.</p>
   </div></div>;
+}
+
+function WelcomeScreen({setView}){
+  return <div className="col" style={{alignItems:'center',justifyContent:'center',height:'100vh',padding:20}}>
+    <div className="sky" style={{textAlign:'center',maxWidth:480}}>
+      <img className="logo" src="/logo.png" alt="" width="80" height="80" onError={e=>{e.currentTarget.style.display='none'}} />
+      <h1>Ridge</h1>
+      <p className="mut">Tutor belajar pribadi. BYOK — bawa API key sendiri. Tidak ada AI bawaan, tidak ada server Ridge.</p>
+      <div style={{marginTop:24}}>
+        <button className="pri" style={{fontSize:'17px',padding:'14px 28px',width:'100%',maxWidth:320}} onClick={()=>setView('setup')}>Hubungkan AI Provider</button>
+        <p className="mut" style={{marginTop:12,fontSize:14}}>Langkah 1/2: Pilih penyedia (OpenAI, Gemini, DeepSeek, OpenRouter, Ollama lokal, dst) → tempel API key → Tes koneksi → Pilih model.</p>
+      </div>
+      <hr style={{border:0,borderTop:'1px solid #E6ECEF',margin:'24px 0'}}/>
+      <p className="mut" style={{fontSize:13}}>Selanjutnya: Onboarding ±10 soal → Profil belajar → Chat + Kuis + Progres.</p>
+    </div>
+  </div>;
 }

@@ -59,7 +59,7 @@ th{background:#DCEDF8}pre{background:#10395E;color:#EAF6FF;border-radius:16px}
 .sky h1{color:#fff;font-size:46px;text-wrap:balance}.sky .mut{color:#fff;font-size:17px}
 .logo{border-radius:23%;box-shadow:0 14px 30px rgba(8,40,70,.35);rotate:-4deg}
 .app{background:linear-gradient(#1F669C,#2A73AA 34%,#8CC4E4 68%,#F7E6D2 90%)}.main{background:none;position:static}
-.side{position:relative;z-index:1;margin:12px 0 12px 12px;border-radius:28px;background:#FFFAF0;color:#17395A;box-shadow:0 18px 40px rgba(14,58,97,.22);overflow:visible;padding:14px 12px;gap:4px}
+.side{position:relative;z-index:1;margin:12px 0 12px 12px;border-radius:28px;background:#FFFAF0;color:#17395A;box-shadow:0 18px 40px rgba(14,58,97,.22);overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 24px);padding:14px 12px;gap:4px}
 .side.shut{margin-left:-248px}.side .mut{color:#5A7085;font-size:13px}
 .side button{box-shadow:none;min-height:40px}.side .txt{color:#17395A;display:flex;align-items:center;gap:10px}.side .txt:hover{background:#E8F3FA}.side .on{background:#DCEDF8;border-color:transparent}
 .side .pri{background:#17588C;border-color:#17588C;color:#fff;box-shadow:0 4px 0 #0E3A61;margin:6px 0 10px}
