@@ -94,22 +94,34 @@ export default function App(){
   useEffect(()=>{ const el=scrollRef.current; if(el) el.scrollTop=el.scrollHeight },[activeConv?.messages?.length, view, busy]);
   useEffect(()=>{ if(notice){ const t=setTimeout(()=>setNotice(''),4000); return ()=>clearTimeout(t) } },[notice]);
 
-  // Auto-fetch models when active provider changes (if model missing or empty)
+  // Auto-sync model list when active provider changes, without overwriting a valid user choice.
   useEffect(()=>{
-    if(activeProvider && activeProvider.baseUrl && !activeProvider.model){
-      (async ()=>{
-        try{
-          const r = await testConnection(activeProvider);
-          if(r.models?.length){
-            setProviders(prev=>prev.map(p=> p.id===activeProvider.id ? {...p, models:r.models, model:r.models[0]} : p));
-            setNotice('Model otomatis dipilih: '+r.models[0]);
-          }
-        }catch(e){ /* silent, user bisa manual ambil model di menu Penyedia */ }
-      })();
-    }
-  },[activeProvider?.id, activeProvider?.baseUrl, activeProvider?.model]);
+    if(!activeProvider || !activeProvider.baseUrl) return;
+    const providerId = activeProvider.id;
+    const baseUrl = activeProvider.baseUrl;
+    const currentModel = activeProvider.model;
+    const knownModels = Array.isArray(activeProvider.models) ? activeProvider.models : [];
+    const needsSync = !knownModels.length || (currentModel && !knownModels.includes(currentModel));
+    if(!needsSync) return;
+    let cancelled = false;
+    (async ()=>{
+      try{
+        const refreshedProvider = providers.find(p=>p.id===providerId) || activeProvider;
+        const r = await testConnection(refreshedProvider);
+        if(cancelled || !r.models?.length) return;
+        setProviders(prev=>prev.map(p=>{
+          if(p.id!==providerId) return p;
+          const selected = (p.model && r.models.includes(p.model)) ? p.model : r.models[0];
+          if(JSON.stringify(p.models||[])===JSON.stringify(r.models) && p.model===selected) return p;
+          return {...p, models:r.models, model:selected};
+        }));
+        setNotice('Daftar model penyedia diperbarui.');
+      }catch(e){ /* Keep the saved provider editable in Penyedia AI if refresh fails. */ }
+    })();
+    return ()=>{ cancelled = true; };
+  },[activeProvider?.id, activeProvider?.baseUrl, activeProvider?.model, providers]);
 
-  // Flow control: welcome → setup → onboarding → chat
+  // Flow control: welcome -> setup -> onboarding -> chat. Existing users skip welcome.
   useEffect(()=>{
     if(view!=='welcome') return;
     if(providers.length===0){ setView('setup'); return; }
@@ -169,7 +181,9 @@ export default function App(){
     }catch(e){
       const msg = String(e?.message||e||'Gagal menghubungi AI');
       let friendly = msg;
-      if(/fetch|network|Failed to fetch/i.test(msg)) friendly = 'Jaringan gagal — cek internet, atau provider memblokir CORS dari origin app. Coba Ollama dengan OLLAMA_ORIGINS=* atau gunakan OpenRouter.';
+      if(/fetch|network|Failed to fetch/i.test(msg)) {
+        friendly = 'Tidak bisa menjangkau '+(activeProvider.name||'provider')+' ('+(activeProvider.baseUrl||'')+'). Untuk model '+(activeProvider.model||'-')+', periksa internet, base URL, dan izin CORS provider. Tombol Tes di Penyedia AI memakai endpoint yang sama untuk diagnosis.';
+      }
       else if(/401|403|unauthorized|invalid.*key|authentication/i.test(msg)) friendly = 'API key salah/expired — periksa key di menu Penyedia, lalu Tes koneksi.';
       else if(/429|rate.limit|quota/i.test(msg)) friendly = 'Kuota habis / rate limit — tunggu atau upgrade plan penyedia.';
       else if(/model|not found|404/i.test(msg)) friendly = 'Model tidak ditemukan — di menu Penyedia, klik Ambil model lalu pilih yang tersedia.';
@@ -303,7 +317,12 @@ export default function App(){
       {notice && <div className="banner ok">{notice}</div>}
 
       <div className="scroll" ref={scrollRef}>
-        {view==='setup' && <ProviderPanel providers={providers} setProviders={setProviders} activeId={activeId} setActiveId={setActiveId} setNotice={setNotice} setErr={setErr} onDone={()=>{ if(profile && activeProvider) setView('chat') }} />}
+        {view==='setup' && <ProviderPanel providers={providers} setProviders={setProviders} activeId={activeId} setActiveId={setActiveId} setNotice={setNotice} setErr={setErr} onDone={(savedProvider)=>{
+          const hasModel = Boolean((savedProvider?.model || activeProvider?.model || '').trim());
+          if(!profile){ setView('onboarding'); }
+          else if(hasModel){ setShowSidebar(true); setView('chat'); }
+          else { setView('setup'); }
+        }} />}
         {view==='onboarding' && <Onboarding profile={profile} setProfile={(p)=>{setProfile(p); setNotice('Profil belajar tersimpan.')}} onDone={()=>setView('chat')} />}
         {view==='progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} />}
         {view==='data' && <DataView progress={progress} setProgress={setProgress} providers={providers} setProviders={setProviders} setNotice={setNotice} setErr={setErr} />}
@@ -358,27 +377,27 @@ function ProviderPanel({providers,setProviders,activeId,setActiveId,setNotice,se
 
   function addFrom(tpl){ const p=newProviderFromTemplate(tpl); setDraft(p); setTestMsg(''); }
   function update(patch){ setDraft(d=>d?{...d,...patch}:d); setTestMsg(''); }
+  function persistProvider(provider){
+    setProviders(prev=>{
+      const exists = prev.some(p=>p.id===provider.id);
+      return exists ? prev.map(p=>p.id===provider.id ? provider : p) : [...prev, provider];
+    });
+    setActiveId(provider.id);
+    setNotice('Penyedia "'+provider.name+'" tersimpan & aktif. Model: '+(provider.model||'-'));
+    setDraft(null);
+    onDone?.(provider);
+  }
   function save(){
     if(!draft) return;
     if(!draft.baseUrl?.trim()){ setErr('Base URL wajib diisi.'); return; }
-    if(!draft.model?.trim()){
-      // Auto-fetch models if not selected yet
-      (async ()=>{
-        try{
-          const r = await testConnection(draft);
-          if(r.models?.length){
-            const fixed = {...draft, models:r.models, model:r.models[0]};
-            setProviders(prev=>{ const exists=prev.some(p=>p.id===draft.id); const next=exists?prev.map(p=>p.id===draft.id?fixed:p):[...prev,fixed]; return next; });
-            setActiveId(draft.id); setNotice('Penyedia "'+draft.name+'" tersimpan & aktif. Model: '+r.models[0]); setDraft(null);
-          } else {
-            setErr('Pilih / isi model dulu. Pakai tombol Ambil model dari penyedia setelah Tes.');
-          }
-        }catch(e){ setErr('Pilih / isi model dulu. Pakai tombol Ambil model dari penyedia setelah Tes.'); }
-      })();
-      return;
-    }
-    setProviders(prev=>{ const exists=prev.some(p=>p.id===draft.id); const next=exists?prev.map(p=>p.id===draft.id?draft:p):[...prev,draft]; return next; });
-    setActiveId(draft.id); setNotice('Penyedia "'+draft.name+'" tersimpan & aktif.'); setDraft(null);
+    if(draft.model?.trim()){ persistProvider({...draft, model:draft.model.trim()}); return; }
+    (async ()=>{
+      try{
+        const r = await testConnection(draft);
+        if(r.models?.length){ persistProvider({...draft, models:r.models, model:r.models[0]}); return; }
+        setErr('Model belum dipilih. Klik Ambil model, atau isi nama model secara manual.');
+      }catch(e){ setErr('Model belum dipilih dan daftar model tidak bisa diambil: '+(e?.message||e)); }
+    })();
   }
   async function doTest(){
     if(!draft) return; setTesting(true); setTestMsg(''); setErr('');

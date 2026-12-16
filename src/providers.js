@@ -54,12 +54,18 @@ function authHeaders(p){
 export async function testConnection(p){
   if(!p || !p.baseUrl) throw new Error('Base URL kosong.');
   const base = p.baseUrl.replace(/\/+$/,'');
+  if(p.type==='anthropic' && /\/v1(?:\/messages|\/models)?$/.test(base)){
+    return testConnection({...p, baseUrl: base.replace(/\/v1(?:\/messages|\/models)?$/,'')});
+  }
+  if(p.type==='openai' && /\/chat\/completions$/.test(base)){
+    return testConnection({...p, baseUrl: base.replace(/\/chat\/completions$/,'')});
+  }
   if(p.type==='gemini'){
     const key = encodeURIComponent(p.apiKey||'');
     const url = base + '/models?key=' + key;
     const data = await fetchJSON(url, {method:'GET'}, 20000);
     const models = (data.models||[]).map(m=>String(m.name||'').replace(/^models\//,'')).filter(Boolean);
-    return { ok:true, models: models.slice(0,50), message:'Terhubung ke Gemini. '+models.length+' model ditemukan.' };
+    return { ok:true, models: models.slice(0,300), message:'Terhubung ke Gemini. '+models.length+' model ditemukan.' };
   }
   if(p.type==='anthropic'){
     // Anthropic has no public models list for all keys; probe messages with tiny request via models endpoint fallback.
@@ -76,7 +82,7 @@ export async function testConnection(p){
   // OpenAI-compatible: GET /models
   const data = await fetchJSON(base + '/models', {method:'GET', headers:authHeaders(p)}, 20000);
   const models = (data.data||data.models||[]).map(m=> typeof m==='string'?m:m.id).filter(Boolean);
-  return { ok:true, models: models.slice(0,80), message:'Terhubung. '+models.length+' model ditemukan.' };
+  return { ok:true, models: models.slice(0,300), message:'Terhubung. '+models.length+' model ditemukan.' };
 }
 
 export async function fetchModels(p){
@@ -93,11 +99,12 @@ export async function chatCompletion(p, messages, opts={}){
   const msgs = sys ? [{role:'system',content:sys}, ...messages] : messages;
 
   if(p.type==='anthropic'){
+    const root = base.replace(/\/v1(?:\/messages|\/models)?$/,'') || base;
     const system = msgs.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
     const anthMsgs = msgs.filter(m=>m.role!=='system').map(m=>({role:m.role==='assistant'?'assistant':'user', content:String(m.content||'')}));
     const body={ model, max_tokens: opts.maxTokens||1500, temperature: opts.temperature??0.7, messages: anthMsgs };
     if(system) body.system=system;
-    const data = await fetchJSON(base + '/v1/messages', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
+    const data = await fetchJSON(root + '/v1/messages', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
     const text=(data.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
     return text || '(respons kosong dari Anthropic)';
   }
@@ -113,10 +120,11 @@ export async function chatCompletion(p, messages, opts={}){
     if(!text) throw new Error('Gemini tidak memberi teks. Cek model / safety / kuota. ' + JSON.stringify(data).slice(0,300));
     return text;
   }
-  // OpenAI-compatible
+  // OpenAI-compatible. Accept either a versioned root or a full chat endpoint in saved settings.
+  const root = base.replace(/\/chat\/completions$/,'');
   const body={ model, messages: msgs.map(m=>({role:m.role, content:String(m.content||'')})), temperature: opts.temperature??0.7, max_tokens: opts.maxTokens||1500 };
   if(opts.jsonMode){ body.response_format={type:'json_object'}; }
-  const data = await fetchJSON(base + '/chat/completions', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
+  const data = await fetchJSON(root + '/chat/completions', {method:'POST', headers:authHeaders(p), body:JSON.stringify(body)}, opts.timeoutMs||60000);
   const text=(data.choices?.[0]?.message?.content||'').trim();
   if(!text) throw new Error('Respons kosong dari provider. ' + JSON.stringify(data).slice(0,300));
   return text;
