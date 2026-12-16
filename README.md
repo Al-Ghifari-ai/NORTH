@@ -3,7 +3,7 @@
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="120" height="120" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.6.0</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
+  <p align="center"><b>v0.5.1</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
   <p align="center">
     <img alt="GitHub release" src="https://img.shields.io/github/v/release/Al-Ghifari-ai/NORTH?label=release&style=flat-square">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">

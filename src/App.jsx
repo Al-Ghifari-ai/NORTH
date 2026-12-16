@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-const APP_VERSION_FALLBACK = '0.6.0';
+const APP_VERSION_FALLBACK = '0.5.1';
 import { PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate, testConnection, chatCompletion, chatWithRetry, webSearch, extractJSON, isCustomProvider, isLocalProvider, pickDefaultModel } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz } from './prompts.js';
@@ -77,7 +77,7 @@ export default function App(){
   const [activeConvId,setActiveConvId]=useState(()=>store.getActiveConvId());
   const [progress,setProgress]=useState(()=>{ const p=store.getProgress(); return {...defaultProgress(),...p}; });
   const [settings,setSettings]=useState(()=>store.getSettings());
-  const [view,setView]=useState('welcome'); // welcome | chat | setup | onboarding | profile | settings | progress | data
+  const [view,setView]=useState(()=>(store.getProfile() && store.getProviders().length>0) ? 'chat' : 'welcome');
   const [input,setInput]=useState('');
   const [busy,setBusy]=useState(false);
   const [busyStartedAt,setBusyStartedAt]=useState(0);
@@ -769,8 +769,10 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
   const language = settings?.language || 'id';
   return <div className="welcomeScreen">
     <section className="welcomeCard">
-      <div className="eyebrow">Selamat datang di NORTH</div>
-      <h1>Belajar satu-satu dengan tutor AI pribadimu</h1>
+      <div className="welcomeHero">
+        <div className="eyebrow">WELCOME TO THE NORTH</div>
+        <h1>Belajar lebih tenang, terarah, dan sesuai ritmemu</h1>
+      </div>
       <p className="mut">Hubungkan penyedia AI favoritmu sekali klik, lalu jawab pertanyaan profil singkat. Tutor menyesuaikan penjelasan, ritme belajar, dan kuis dengan caramu belajar.</p>
 
       <label style={{marginTop:18}}>Bahasa
@@ -786,7 +788,7 @@ function WelcomeScreen({appVersion,settings,setSettings,onContinue}){
         <div><b>3</b><span>Langsung chat dan buat kuis</span></div>
       </div>
 
-      <button className="pri welcomeCta" onClick={onContinue}>Mulai — hubungkan AI provider</button>
+      <button className="pri welcomeCta" onClick={onContinue}>Mulai</button>
       <p className="mut" style={{marginTop:12,fontSize:13}}>API key hanya tersimpan di perangkat ini dan dikirim langsung ke provider pilihanmu. NORTH tidak punya AI bawaan.</p>
       <p className="mut" style={{marginTop:8,fontSize:12}}>Versi aplikasi {appVersion}</p>
     </section>
