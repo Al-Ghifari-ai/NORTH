@@ -1,19 +1,20 @@
-# NORTH — Personal AI Learning Platform (v0.6.0)
+# NORTH — Personal AI Learning Platform (v0.6.2.2)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="110" height="110" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.6.0</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
+  <p align="center"><b>v0.6.2.2</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
   <p align="center">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
-    <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square">
-    <img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/windows.yml?label=build&style=flat-square">
+    <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%20(Apple%20Silicon)-blue?style=flat-square">
+    <img alt="Build Windows" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/windows.yml?label=Windows%20build&style=flat-square">
+    <img alt="Build macOS" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/macos.yml?label=macOS%20build&style=flat-square">
   </p>
 </p>
 
 ---
 
-## ✨ Baru di v0.6.0 — Sky & Glass
+## ✨ Baru di v0.6.2.2 — Sky & Glass
 
 Rilis ini merombak pengalaman belajar NORTH: tampilan langit-awan dengan panel kaca, renderer konten edukatif lengkap, alur belajar terstruktur, dan kuis slide yang benar-benar terkunci setelah dijawab.
 
@@ -103,14 +104,17 @@ Prompt tutor ada di `src/prompts.js` (`buildSystemPrompt`). Prinsip utamanya:
 
 | Versi | File | Catatan |
 |---|---|---|
-| **v0.6.0** | [`NORTH_0.6.0_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.0/NORTH_0.6.0_x64-setup.exe) | NSIS installer x64 — Windows 10/11 |
+| **v0.6.2.2 (Windows)** | [`NORTH_0.6.2.2_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.2.2/NORTH_0.6.2.2_x64-setup.exe) | NSIS installer x64 — Windows 10/11 |
+| **v0.6.2.2 (macOS)** | [`NORTH_0.6.2.2_aarch64.dmg`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.2.2/NORTH_0.6.2.2_aarch64.dmg) | Universal DMG — macOS 13+ (Apple Silicon) |
 
-Installer Windows v0.6.0 dibangun otomatis oleh GitHub Actions setiap push ke `main`:
+Installer dibangun otomatis oleh GitHub Actions setiap push ke `main`:
 
-- Buka tab **Actions → Windows installer** → unduh artifact **NORTH-setup** (`NORTH_0.6.0_x64-setup.exe`).
-- Atau build sendiri di Windows:
+- **Windows**: Buka tab **Actions → Windows installer** → unduh artifact **NORTH-setup** (`NORTH_0.6.2.2_x64-setup.exe`).
+- **macOS**: Buka tab **Actions → macOS installer (Apple Silicon)** → unduh artifact **NORTH-macos-arm64** (`NORTH_0.6.2.2_aarch64.dmg`).
 
-**Prasyarat:** Node.js LTS · Rust (`rustup`) · MSVC C++ Build Tools · WebView2 Runtime
+Atau build sendiri:
+
+**Prasyarat Windows:** Node.js LTS · Rust (`rustup`) · MSVC C++ Build Tools · WebView2 Runtime
 
 ```bash
 git clone https://github.com/Al-Ghifari-ai/NORTH.git
@@ -118,10 +122,21 @@ cd NORTH
 npm install
 npm run tauri dev      # pengembangan
 npm run tauri build    # installer NSIS x64
-# Output: src-tauri/target/release/bundle/nsis/NORTH_0.6.0_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH_0.6.2.2_x64-setup.exe
 ```
 
-> Installer 0.5.x lama sudah dihapus dari repo. Selalu ambil build dari Actions/Releases terbaru.
+**Prasyarat macOS:** Node.js LTS · Rust (`rustup`) · Xcode Command Line Tools
+
+```bash
+git clone https://github.com/Al-Ghifari-ai/NORTH.git
+cd NORTH
+npm install
+npm run tauri dev      # pengembangan
+npm run tauri build -- --target aarch64-apple-darwin
+# Output: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/NORTH_0.6.2.2_aarch64.dmg
+```
+
+> Installer lama sudah dihapus dari repo. Selalu ambil build dari Actions/Releases terbaru.
 
 ---
 
@@ -130,7 +145,7 @@ npm run tauri build    # installer NSIS x64
 | Lapisan | Teknologi |
 |---|---|
 | UI | React 18 + Vite 5 |
-| Desktop | Tauri 2 (Rust) — jendela native Windows, proxy HTTP `http_request` via reqwest |
+| Desktop | Tauri 2 (Rust) — jendela native Windows & macOS, proxy HTTP `http_request` via reqwest |
 | Markdown | markdown-it 15 |
 | Matematika | KaTeX 0.19 |
 | Kode | highlight.js 11 |
@@ -148,8 +163,11 @@ npm run tauri build    # installer NSIS x64
 NORTH/
 ├── public/
 │   ├── logo.png                 # Logo pegunungan
-│   └── sky.png / sky.jpg        # Latar langit & awan
-├── docs/screenshots/            # Contoh gambar UI v0.6.0
+│   ├── sky-app.jpg              # Latar utama aplikasi
+│   ├── sky-setup.jpg            # Latar setup
+│   ├── sky-welcome.jpg          # Latar welcome
+│   └── welcome-clouds.png       # Awan
+├── docs/screenshots/            # Contoh gambar UI v0.6.2.2
 ├── src/
 │   ├── App.jsx                  # UI utama — welcome, sidebar, chat, kuis, roadmap, profil, progres, pengaturan, data
 │   ├── markdown.jsx             # Renderer Markdown + KaTeX + highlight.js + tombol Salin
@@ -161,11 +179,12 @@ NORTH/
 │   └── main.jsx
 ├── src-tauri/
 │   ├── src/main.rs              # HTTP proxy backend (reqwest) — bypass CORS
-│   ├── tauri.conf.json          # productName "NORTH", version 0.6.0, CSP, bundle NSIS
+│   ├── tauri.conf.json          # productName "NORTH", version 0.6.2.2, CSP, bundle NSIS + DMG
 │   ├── Cargo.toml / Cargo.lock
 │   └── icons/
 ├── .github/workflows/windows.yml
-├── package.json                 # version 0.6.0
+├── .github/workflows/macos.yml
+├── package.json                 # version 0.6.2.2
 └── README.md
 ```
 
@@ -206,7 +225,7 @@ Key localStorage (`north.*.v2`): `providers`, `activeProviderId`, `profile`, `co
 - **Riset web hanya Wikipedia** (ID+EN, tanpa key) — bukan pencarian umum.
 - **Gambar/diagram web belum** — prompt melarang mengarang URL gambar.
 - **Langganan ≠ API key** — ChatGPT Plus, Claude Pro, dll bukan API key.
-- **Installer harus dibangun di Windows/CI** — tidak ada installer 0.6.0 yang di-commit ke repo.
+- **Installer harus dibangun di Windows/CI** — tidak ada installer 0.6.2.2 yang di-commit ke repo.
 
 ---
 
@@ -221,6 +240,6 @@ MIT License — lihat [`LICENSE`](LICENSE).
 Issue, PR, saran fitur, laporan bug — welcome di [GitHub Issues](https://github.com/Al-Ghifari-ai/NORTH/issues).
 
 <p align="center">
-  <b>NORTH v0.6.0</b> — Dibangun dengan Tauri + React + Vite + Rust.<br>
+  <b>NORTH v0.6.2.2</b> — Dibangun dengan Tauri + React + Vite + Rust.<br>
   Logo pegunungan & desain oleh pemilik. AI tutor oleh <i>system prompt</i> profesional.
 </p>
