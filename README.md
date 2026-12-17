@@ -51,8 +51,13 @@
 
 ### Chat & Tutor AI
 <p align="center">
-  <img src="docs/screenshots/chat.jpg" alt="Chat & Tutor" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Sidebar lebar/sempit, anti-overflow, pembersih reasoning block, streaming real-time, time-to-first-token</em>
+  <img src="docs/screenshots/chat-wide.jpg" alt="Chat Wide Sidebar" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
+  <br><em>Sidebar lebar — riwayat percakapan penuh, profil, pengaturan</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/chat-narrow.jpg" alt="Chat Narrow Sidebar" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
+  <br><em>Sidebar sempit (|< / ->|) — fokus ke konten chat, anti-overflow, streaming real-time, time-to-first-token</em>
 </p>
 
 ### Kuis Interaktif (Slide-based)
