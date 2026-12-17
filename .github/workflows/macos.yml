@@ -9,6 +9,7 @@ jobs:
     env:
       TAURI_SIGNING_IDENTITY: "-"
       TAURI_SKIP_SIGNING: "true"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +38,9 @@ jobs:
       - run: npm install
       - name: Build Tauri app
         run: npm run tauri build -- --target aarch64-apple-darwin
+        env:
+          TAURI_SIGNING_IDENTITY: "-"
+          TAURI_SKIP_SIGNING: "true"
       - name: List bundle output
         run: |
           find src-tauri/target/aarch64-apple-darwin/release/bundle -type f \( -name "*.dmg" -o -name "*.app" \) | head -20
