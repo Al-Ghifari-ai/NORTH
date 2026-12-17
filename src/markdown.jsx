@@ -20,6 +20,9 @@ const md = new MarkdownIt({
   typographer: false,
 });
 
+// Cegah indentasi 4 spasi dari LLM berubah jadi blok monospace polos yang menjebol kartu
+md.disable('code');
+
 const esc = (s) => md.utils.escapeHtml(String(s == null ? '' : s));
 
 function highlightCode(code, lang) {

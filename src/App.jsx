@@ -8,14 +8,14 @@ import {
 import {
   PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate,
   testConnection, chatWithRetry, chatCompletionStream, webSearch, extractJSON,
-  isCustomProvider, isLocalProvider, pickDefaultModel,
+  isCustomProvider, isLocalProvider, pickDefaultModel, stripReasoningText,
 } from './providers.js';
 import { store, defaultProgress, touchStudy } from './storage.js';
 import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz, extractRoadmap, groundQuiz } from './prompts.js';
 import Markdown from './markdown.jsx';
 import QuizCard from './quiz.jsx';
 
-const APP_VERSION_FALLBACK = '0.6.2';
+const APP_VERSION_FALLBACK = '0.6.2.2';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -61,10 +61,22 @@ function playChime() {
 /* ------------------------------------------------------------------ */
 function WelcomeScreen({ appVersion, settings, setSettings, onContinue }) {
   const letters = 'NORTH'.split('');
-  return <div className="welcomeScreen">
-    <div className="welcomeStage">
-      <img src="/bg-welcome.jpg" alt="Welcome to the NORTH. Belajar lebih tenang, terarah, dan sesuai ritmemu." draggable="false" />
-      <button type="button" className="welcomeHit" onClick={onContinue} aria-label="Mulai" />
+  const noAnim = settings?.animations === false;
+  return <div className={'welcomeScreen' + (noAnim ? ' no-anim' : '')}>
+    <div className="welcomeSky" aria-hidden="true" />
+    <div className="welcomeAurora" aria-hidden="true" />
+    <div className="welcomeTopText">
+      <p className="welcomeKicker">WELCOME TO THE</p>
+    </div>
+    <div className="welcomeMegaWrap" aria-label="NORTH">
+      <div className="welcomeMega">
+        {letters.map((ch, i) => <span key={i} className="welcomeLetter" style={{ '--i': i }}>{ch}</span>)}
+      </div>
+    </div>
+    <img className="welcomeCloudsPhoto" src="/welcome-clouds.png" alt="" aria-hidden="true" draggable="false" />
+    <div className="welcomeBottomText">
+      <p className="welcomeTag">Belajar lebih tenang, terarah, dan sesuai ritmemu.</p>
+      <button type="button" className="welcomeBtn" onClick={onContinue}>Mulai</button>
     </div>
   </div>;
 }
@@ -420,49 +432,136 @@ function ProfileView({ draft, setDraft, settings, setSettings, setView, setNotic
 /* Progress                                                           */
 /* ------------------------------------------------------------------ */
 function MountainArt({ pct, subject }) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const k = clamped / 100;
-  // Mountain path points for zigzag/curved trail
-  const baseX = 165, baseY = 528;
-  const peakX = 805, peakY = 125;
-  // Generate zigzag path with multiple waypoints
-  const waypoints = [];
-  const segments = 8;
-  for (let i = 1; i <= segments; i++) {
-    const t = i / segments;
-    const x = baseX + (peakX - baseX) * t;
-    const y = baseY - (baseY - peakY) * t;
-    // Add zigzag offset (alternating left/right)
-    const zigzag = (i % 2 === 0 ? 35 : -35) * Math.sin(t * Math.PI);
-    waypoints.push({ x: x + zigzag, y: y + (i === segments ? 0 : Math.sin(t * Math.PI) * 20) });
-  }
-  const currentX = baseX + (peakX - baseX) * k;
-  const currentY = baseY - (baseY - peakY) * k;
-  // Find current waypoint position with zigzag
-  const currentSeg = Math.min(segments - 1, Math.floor(k * segments));
-  const t = (k * segments) - currentSeg;
-  const wp1 = waypoints[currentSeg - 1] || { x: baseX, y: baseY };
-  const wp2 = waypoints[currentSeg];
-  const mx = wp1.x + (wp2.x - wp1.x) * t;
-  const my = wp1.y + (wp2.y - wp1.y) * t;
-  const mark = { fontSize: 27, fontWeight: 600, fill: '#0e1628' };
-  // Build path string
-  let pathD = `M${baseX} ${baseY}`;
-  waypoints.forEach(wp => { pathD += ` L${wp.x} ${wp.y}`; });
-  pathD += ` L${peakX} ${peakY}`;
-  const markX = mx + 52;
-  const markY = my + 10;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+
+  // Jalur pendakian melengkung mengikuti punggung gunung Alpine (viewBox 1200x460)
+  const trail = [
+    [172, 398], // 0% Base Camp
+    [298, 356], // 20%
+    [422, 314], // 40% Konsep Fundamental
+    [526, 272], // 60%
+    [594, 214], // 76%
+    [648, 152], // 90%
+    [690, 92],  // 100% Puncak
+  ];
+
+  const sampleAt = (tNorm) => {
+    const segs = trail.length - 1;
+    const scaled = Math.max(0, Math.min(segs, tNorm * segs));
+    const idx = Math.min(segs - 1, Math.floor(scaled));
+    const local = scaled - idx;
+    const [x1, y1] = trail[idx];
+    const [x2, y2] = trail[idx + 1];
+    return [x1 + (x2 - x1) * local, y1 + (y2 - y1) * local];
+  };
+
+  const buildSubPath = (fromT, toT, steps = 28) => {
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = fromT + (toT - fromT) * (i / steps);
+      const [x, y] = sampleAt(t);
+      pts.push((i === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1));
+    }
+    return pts.join(' ');
+  };
+
+  const [curX, curY] = sampleAt(clamped / 100);
+  const [midX, midY] = sampleAt(0.4);
+  const solidPath = clamped > 0 ? buildSubPath(0, clamped / 100, 24) : '';
+  const dashedPath = clamped < 100 ? buildSubPath(clamped / 100, 1, 32) : '';
+
+  // Posisi pil "Kamu di sini" dijamin tidak menabrak garis atau label Base Camp
+  const pillW = 202;
+  const pillX = clamped <= 12 ? Math.max(24, curX - 24) : Math.min(1200 - pillW - 24, curX + 24);
+  const pillY = clamped <= 12 ? curY - 58 : curY - 18;
+  const shortSubject = String(subject || 'Target belajar').slice(0, 30);
+
   return <div className="mountainWrap">
-    <svg viewBox="0 0 1457 597" role="img" aria-label={'Progres menuju ' + subject}>
-      <image href="/mountain.jpg" width="1457" height="597" />
-      <path d={pathD} stroke="#0e1628" strokeWidth="8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={`M${mx} ${my} L${peakX} ${peakY}`} stroke="#3d5573" strokeWidth="6" strokeDasharray="14 12" fill="none" strokeLinecap="round" />
-      <circle cx={baseX} cy={baseY} r="14" fill="#0e1628" />
-      <circle cx={mx} cy={my} r="17" fill="#0e1628" stroke="#fff" strokeWidth="7" />
-      <text x="196" y="551" {...mark}>Base Camp · Dasar{clamped > 0 ? ' ✓' : ''}</text>
-      <text x={markX} y={markY} {...mark}>Kamu di sini · {clamped}%</text>
-      <path d="M805 125V65l50 17-50 18" fill="#0e1628" stroke="#0e1628" strokeWidth="6" />
-      <text x="855" y="97" {...mark}>Puncak: {subject}</text>
+    <svg viewBox="0 0 1200 460" role="img" aria-label={'Progres menuju ' + subject}>
+      <defs>
+        <linearGradient id="mSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#cce2f6" />
+          <stop offset="68%" stopColor="#e4f0fb" />
+          <stop offset="100%" stopColor="#f5f9fe" />
+        </linearGradient>
+        <linearGradient id="mSnowLight" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e5eff8" />
+        </linearGradient>
+        <linearGradient id="mShadeMid" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0%" stopColor="#b8cfe5" />
+          <stop offset="100%" stopColor="#8caac6" />
+        </linearGradient>
+        <linearGradient id="mShadeDeep" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#8fabc7" />
+          <stop offset="100%" stopColor="#6f90b0" />
+        </linearGradient>
+        <filter id="pillShadow" x="-15%" y="-25%" width="130%" height="165%">
+          <feDropShadow dx="0" dy="3" stdDeviation="5" floodColor="#0e1628" floodOpacity="0.11" />
+        </filter>
+      </defs>
+
+      <rect width="1200" height="460" fill="url(#mSky)" rx="14" />
+      <g fill="#ffffff" opacity="0.68">
+        <ellipse cx="170" cy="238" rx="145" ry="38" />
+        <ellipse cx="255" cy="222" rx="90" ry="30" />
+        <ellipse cx="1025" cy="142" rx="170" ry="44" />
+        <ellipse cx="955" cy="178" rx="115" ry="34" />
+        <ellipse cx="1095" cy="218" rx="140" ry="40" />
+      </g>
+
+      {/* Siluet pegunungan belakang */}
+      <polygon points="0,372 118,268 220,322 338,228 462,336 462,460 0,460" fill="#d3e4f3" />
+      <polygon points="738,348 880,242 972,286 1072,238 1200,320 1200,460 738,460" fill="#cfe1f1" />
+
+      {/* Gunung utama Alpine — sisi terang */}
+      <polygon points="150,412 382,294 508,220 610,148 690,92 674,205 586,285 478,384 318,422" fill="url(#mSnowLight)" />
+      {/* Gunung utama Alpine — sisi bayangan */}
+      <polygon points="690,92 782,192 862,236 1002,358 1098,420 674,420 588,342 674,205" fill="url(#mShadeMid)" />
+      {/* Faset bayangan punggung */}
+      <polygon points="690,92 726,165 764,235 844,316 920,408 784,408 710,302 650,238 680,165" fill="url(#mShadeDeep)" opacity="0.72" />
+      <polygon points="558,306 648,248 730,336 812,416 518,416" fill="#9db7d2" opacity="0.58" />
+      <polygon points="382,294 454,258 518,312 434,356" fill="#dbeaf7" />
+
+      {/* Hamparan salju depan */}
+      <path d="M0 398 Q245 358 535 398 T1200 378 L1200 460 L0 460 Z" fill="#ffffff" />
+      <path d="M0 416 Q325 382 685 416 T1200 396 L1200 460 L0 460 Z" fill="#eaf3fb" opacity="0.88" />
+
+      {/* Jalur putus-putus sisa menuju puncak */}
+      {dashedPath && <path d={dashedPath} fill="none" stroke="#2c445e" strokeWidth="4.5" strokeLinecap="round" strokeDasharray="11 10" />}
+      {/* Jalur solid yang sudah ditempuh */}
+      {solidPath && <path d={solidPath} fill="none" stroke="#10172a" strokeWidth="5.5" strokeLinecap="round" />}
+
+      {/* Base Camp */}
+      <circle cx={trail[0][0]} cy={trail[0][1]} r="10.5" fill="#10172a" />
+      <text x={trail[0][0] + 18} y={trail[0][1] + 22} fontSize="19" fontWeight="600" fill="#10172a">
+        Base Camp · Dasar{clamped > 0 ? ' ✓' : ''}
+      </text>
+
+      {/* Milestone tengah */}
+      {clamped >= 40 && <>
+        <circle cx={midX} cy={midY} r="9" fill="#10172a" />
+        <text x={midX + 18} y={midY + 21} fontSize="18" fontWeight="600" fill="#10172a">
+          Konsep Fundamental ✓
+        </text>
+      </>}
+
+      {/* Posisi saat ini */}
+      <circle cx={curX} cy={curY} r="13.5" fill="#10172a" stroke="#ffffff" strokeWidth="5.5" />
+
+      {/* Label pil kaca anti-tumpuk */}
+      <g transform={'translate(' + pillX + ', ' + pillY + ')'} filter="url(#pillShadow)">
+        <rect width={pillW} height="36" rx="18" fill="rgba(255,255,255,0.94)" stroke="rgba(16,23,42,0.12)" strokeWidth="1" />
+        <text x="16" y="24" fontSize="16.5" fontWeight="700" fill="#10172a">
+          Kamu di sini · {clamped}%
+        </text>
+      </g>
+
+      {/* Bendera Puncak */}
+      <path d="M690 92 V46 L732 61 L690 76" fill="#10172a" stroke="#10172a" strokeWidth="4" strokeLinejoin="round" />
+      <text x="744" y="72" fontSize="20" fontWeight="700" fill="#10172a">
+        Puncak: {shortSubject}
+      </text>
     </svg>
   </div>;
 }
@@ -487,7 +586,7 @@ function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz, r
     <div className="glassPanel progressPanel">
       <div className="progressHead">
         <div>
-          <h1>Kamu sudah melewati Base Camp</h1>
+          <h1>{pct >= 100 ? 'Puncak berhasil tercapai!' : pct >= 50 ? 'Setengah jalan menuju puncak' : pct > 0 ? 'Kamu sudah melewati Base Camp' : 'Siap memulai dari Base Camp'}</h1>
           <p className="mut">Ringkasan pemahamanmu {range === 0 ? 'semua waktu' : range + ' hari terakhir'}</p>
         </div>
         <select className="topicFilter" value={topicFilter} onChange={e => setTopicFilter(e.target.value)} aria-label="Topik">
@@ -809,7 +908,7 @@ export default function App() {
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => { let cancelled = false; getVersion().then(v => { if (!cancelled && v) setAppVersion(String(v)); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+  useEffect(() => { let cancelled = false; getVersion().then(v => { if (!cancelled && v) setAppVersion(String(v).replace(/-(\d+)$/, '.$1')); }).catch(() => {}); return () => { cancelled = true; }; }, []);
   useEffect(() => { function onDocClick(e) { if (!showModels) return; if (!e.target.closest('.providerPopWrap')) setShowModels(false); } document.addEventListener('click', onDocClick); return () => document.removeEventListener('click', onDocClick); }, [showModels]);
 
   const activeProvider = useMemo(() => providers.find(p => p.id === activeId) || providers[0] || null, [providers, activeId]);
@@ -969,7 +1068,7 @@ export default function App() {
     const flush = () => patchConv(convId, c => {
       const msgs = [...c.messages];
       const i = msgs.length - 1;
-      if (msgs[i]?.streaming) msgs[i] = { ...msgs[i], content: accumulated };
+      if (msgs[i]?.streaming) msgs[i] = { ...msgs[i], content: stripReasoningText(accumulated, true) };
       return { ...c, messages: msgs };
     });
 
@@ -1004,7 +1103,8 @@ export default function App() {
       }
       const totalMs = performance.now() - t0;
 
-      const { roadmap: parsedRoadmap, text: cleanText } = extractRoadmap(reply);
+      const safeReply = stripReasoningText(reply, false);
+      const { roadmap: parsedRoadmap, text: cleanText } = extractRoadmap(safeReply);
       if (parsedRoadmap) setRoadmaps(prev => ({ ...prev, [convId]: parsedRoadmap }));
 
       const parsed = extractJSON(cleanText);
@@ -1012,7 +1112,7 @@ export default function App() {
 
       const finalMsg = maybeQuiz
         ? { role: 'assistant', content: '', quiz: maybeQuiz, at: Date.now(), meta: { ttftMs: ttft, totalMs } }
-        : { role: 'assistant', content: cleanText || reply, roadmap: parsedRoadmap ? true : undefined, at: Date.now(), meta: { ttftMs: ttft ? ttft : totalMs, totalMs } };
+        : { role: 'assistant', content: cleanText || safeReply, roadmap: parsedRoadmap ? true : undefined, at: Date.now(), meta: { ttftMs: ttft ? ttft : totalMs, totalMs } };
 
       patchConv(convId, c => {
         const msgs = [...c.messages];
@@ -1184,11 +1284,7 @@ export default function App() {
   const showNextOptions = view === 'chat' && activeProvider && lastMsg && lastMsg.role === 'assistant' && !lastMsg.quiz && !lastMsg.streaming && !busy && String(lastMsg.content || '').trim().length > 0;
   const nextRoadmapDay = activeRoadmap ? Number(activeRoadmap.currentDay || 1) : null;
 
-  useEffect(() => {
-    const fit = () => document.documentElement.style.setProperty('--z', window.innerWidth / 1288);
-    fit(); window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, []);
+
 
   useEffect(() => { if (view !== 'chat' && scrollRef.current) scrollRef.current.scrollTop = 0; }, [view]);
 
@@ -1330,7 +1426,7 @@ export default function App() {
 
       {view === 'chat' && activeProvider && profile && <form className="comp" onSubmit={e => { e.preventDefault(); sendChat(); }} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); } }}>
         <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} placeholder="Tanya NORTH apa saja..." aria-label="Pesan untuk NORTH" />
-        <button type="submit" className="sendBtn" disabled={busy || quizBusy || !input.trim()} aria-label="Kirim"><Send size={18} /></button>
+        <button type="submit" className="sendBtn" disabled={busy || quizBusy || !input.trim()} aria-label="Kirim"><ArrowRight size={18} /></button>
       </form>}
     </div>
   </div>;

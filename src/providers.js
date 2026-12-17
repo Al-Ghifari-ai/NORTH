@@ -96,11 +96,30 @@ function responseErrorMessage(data, text){
   return String(text || '').replace(/\s+/g,' ').trim().slice(0,500);
 }
 
+export function stripReasoningText(raw, isStreaming = false){
+  let s = String(raw || '');
+  // Hapus blok reasoning tertutup (<think>, <thought>, <|thought|>)
+  s = s.replace(/<(?:think|thought|\|thought\|)>([\s\S]*?)<\/?(?:think|thought|\|thought\|)>/gi, '');
+  // Saat streaming, sembunyikan blok reasoning yang masih terbuka
+  if(isStreaming){
+    s = s.replace(/<(?:think|thought|\|thought\|)>[\s\S]*$/gi, '');
+  }
+  return s.replace(/^\s+/, '');
+}
+
+function isThoughtPart(part){
+  if(!part || typeof part !== 'object') return false;
+  if(part.thought === true) return true;
+  const t = String(part.type || '').toLowerCase();
+  return t === 'thinking' || t === 'thought' || t === 'reasoning' || t === 'redacted_thinking';
+}
+
 function textFromContent(content){
   if(typeof content === 'string') return content;
   if(Array.isArray(content)){
     return content.map(part=>{
       if(typeof part === 'string') return part;
+      if(isThoughtPart(part)) return '';
       // Gemini parts pakai {text} tanpa type; Responses pakai type output_text.
       if(typeof part?.text === 'string' && part.text) return part.text;
       if(typeof part?.content === 'string') return part.content;
@@ -111,6 +130,7 @@ function textFromContent(content){
     }).join('');
   }
   if(content && typeof content === 'object'){
+    if(isThoughtPart(content)) return '';
     if(typeof content.text === 'string') return content.text;
     if(Array.isArray(content.parts)) return textFromContent(content.parts);
     if(typeof content.content === 'string') return content.content;
@@ -130,29 +150,30 @@ function extractOutputItemsText(items){
 
 function extractChatText(data){
   if(!data || typeof data !== 'object') return '';
-  const direct = textFromContent(data.output_text || data.text || data.response || data.answer);
-  if(direct.trim()) return direct.trim();
+  const clean = (s) => stripReasoningText(s, false).trim();
+  const direct = clean(textFromContent(data.output_text || data.text || data.response || data.answer));
+  if(direct) return direct;
 
   const choices = Array.isArray(data.choices) ? data.choices : [];
   for(const choice of choices){
-    const messageText = textFromContent(choice?.message?.content);
-    if(messageText.trim()) return messageText.trim();
-    const textText = textFromContent(choice?.text);
-    if(textText.trim()) return textText.trim();
-    const deltaText = textFromContent(choice?.delta?.content);
-    if(deltaText.trim()) return deltaText.trim();
+    const messageText = clean(textFromContent(choice?.message?.content));
+    if(messageText) return messageText;
+    const textText = clean(textFromContent(choice?.text));
+    if(textText) return textText;
+    const deltaText = clean(textFromContent(choice?.delta?.content));
+    if(deltaText) return deltaText;
   }
 
-  const contentText = textFromContent(data.content);
-  if(contentText.trim()) return contentText.trim();
+  const contentText = clean(textFromContent(data.content));
+  if(contentText) return contentText;
 
-  const outputText = extractOutputItemsText(data.output) || textFromContent(data.output);
-  if(outputText.trim()) return outputText.trim();
+  const outputText = clean(extractOutputItemsText(data.output) || textFromContent(data.output));
+  if(outputText) return outputText;
 
-  const candidatesText = (Array.isArray(data.candidates) ? data.candidates : [])
+  const candidatesText = clean((Array.isArray(data.candidates) ? data.candidates : [])
     .map(candidate => textFromContent(candidate?.content?.parts || candidate?.content || candidate?.text))
-    .join('');
-  if(candidatesText.trim()) return candidatesText.trim();
+    .join(''));
+  if(candidatesText) return candidatesText;
 
   return '';
 }
@@ -401,7 +422,7 @@ export async function chatCompletionStream(p, messages, opts={}, onDelta){
       if(payload.type==='content_block_delta') delta = payload.delta?.text || '';
     }else if(p.type==='gemini'){
       const parts = payload.candidates?.[0]?.content?.parts || [];
-      delta = parts.map(x=>x?.text||'').join('');
+      delta = parts.filter(x => x && !isThoughtPart(x)).map(x => x?.text || '').join('');
     }else{
       delta = textFromContent(payload.choices?.[0]?.delta?.content);
     }
@@ -437,7 +458,7 @@ export async function chatCompletionStream(p, messages, opts={}, onDelta){
     if(full.trim()){ if(onDelta) onDelta(full); return full; }
     throw new Error('Respons streaming kosong. Coba lagi atau matikan streaming di Pengaturan.');
   }
-  return acc;
+  return stripReasoningText(acc, false);
 }
 
 export async function chatWithRetry(p, messages, opts={}){
