@@ -6,6 +6,9 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    env:
+      TAURI_SIGNING_IDENTITY: "-"
+      TAURI_SKIP_SIGNING: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,22 +18,28 @@ jobs:
           targets: aarch64-apple-darwin
       - name: Install Rust target
         run: rustup target add aarch64-apple-darwin
-      - name: Install png2icons
-        run: npm install -g png2icons
-      - name: Generate icon.icns
+      - name: Generate icon.icns using iconutil (native)
         run: |
-          png2icons src-tauri/icons/128x128.png src-tauri/icons/icon.icns
+          mkdir -p src-tauri/icons/app.iconset
+          sips -z 16 16 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_16x16.png
+          sips -z 32 32 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_16x16@2x.png
+          sips -z 32 32 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_32x32.png
+          sips -z 64 64 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_32x32@2x.png
+          sips -z 128 128 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_128x128.png
+          sips -z 256 256 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_128x128@2x.png
+          sips -z 256 256 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_256x256.png
+          sips -z 512 512 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_256x256@2x.png
+          sips -z 512 512 src-tauri/icons/128x128.png --out src-tauri/icons/app.iconset/icon_512x512.png
+          cp src-tauri/icons/128x128@2x.png src-tauri/icons/app.iconset/icon_512x512@2x.png
+          iconutil -c icns src-tauri/icons/app.iconset -o src-tauri/icons/icon.icns
           ls -la src-tauri/icons/icon.icns
           file src-tauri/icons/icon.icns
-      - name: Verify icons exist
-        run: |
-          ls -la src-tauri/icons/
       - run: npm install
       - name: Build Tauri app
         run: npm run tauri build -- --target aarch64-apple-darwin
       - name: List bundle output
         run: |
-          find src-tauri/target/aarch64-apple-darwin/release/bundle -type f -name "*.dmg" -o -name "*.app" | head -20
+          find src-tauri/target/aarch64-apple-darwin/release/bundle -type f \( -name "*.dmg" -o -name "*.app" \) | head -20
           ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/ || true
       - uses: actions/upload-artifact@v4
         with:
