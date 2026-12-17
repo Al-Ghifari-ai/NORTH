@@ -25,6 +25,9 @@ import {
   MessageSquare,
   Search,
   ExternalLink,
+  Download,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
 import { PROVIDERS, getProvider, callAI } from './providers.js';
@@ -37,6 +40,7 @@ import { LANGUAGES, getLangCode, t } from './i18n.js';
 import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
+import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate } from './updater.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
 
@@ -233,7 +237,7 @@ function isMacOS() {
 
 export default function App() {
   const [state, setState] = useState(loadState);
-  const [welcomeBtnPhase, setWelcomeBtnPhase] = useState('idle'); // 'idle' | 'progress' | 'done'
+  const [welcomeBtnPhase, setWelcomeBtnPhase] = useState('idle'); // 'idle' | 'launching'
   const [onbStep, setOnbStep] = useState(0);
   const [customTopicInput, setCustomTopicInput] = useState('');
   const [composerText, setComposerText] = useState('');
@@ -253,6 +257,11 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState('');
   const [copiedId, setCopiedId] = useState(null);
   const [savedAnimId, setSavedAnimId] = useState(null);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateStatusMsg, setUpdateStatusMsg] = useState('');
 
   const chatEndRef = useRef(null);
   const composerInputRef = useRef(null);
@@ -429,14 +438,11 @@ export default function App() {
 
   function handleWelcomeStart() {
     if (welcomeBtnPhase !== 'idle') return;
-    setWelcomeBtnPhase('progress');
-    setTimeout(() => {
-      setWelcomeBtnPhase('done');
-    }, 880);
+    setWelcomeBtnPhase('launching');
     setTimeout(() => {
       updateState({ screen: 'provider' });
       setWelcomeBtnPhase('idle');
-    }, 1320);
+    }, 540);
   }
 
   function handleNewChat(initialTopic = null) {
@@ -741,6 +747,113 @@ export default function App() {
     showToast(t(lang, 'copied'));
   }
 
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkForUpdate();
+        if (active && res?.hasUpdate) {
+          setUpdateInfo(res);
+          setUpdateDismissed(false);
+        }
+      } catch {
+        // Silent when offline or no release published yet
+      }
+    }, 2500);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  async function handleManualCheckUpdate() {
+    if (updateChecking) return;
+    setUpdateChecking(true);
+    setUpdateStatusMsg('');
+    try {
+      const res = await checkForUpdate();
+      if (res?.hasUpdate) {
+        setUpdateInfo(res);
+        setUpdateDismissed(false);
+        setUpdateStatusMsg(`Versi baru v${res.latestVersion} tersedia!`);
+        showToast(`Pembaruan v${res.latestVersion} tersedia`);
+      } else {
+        setUpdateStatusMsg(`Sudah versi terbaru (v${APP_VERSION})`);
+        showToast(`NORTH sudah versi terbaru (v${APP_VERSION})`);
+      }
+    } catch (err) {
+      setUpdateStatusMsg(err?.message || 'Gagal memeriksa pembaruan');
+      showToast('Gagal memeriksa pembaruan');
+    } finally {
+      setUpdateChecking(false);
+    }
+  }
+
+  async function handleInstallUpdate() {
+    if (!updateInfo || updateInstalling) return;
+    setUpdateInstalling(true);
+    try {
+      const res = await downloadAndInstallUpdate(updateInfo);
+      if (res?.openedBrowser) {
+        showToast('Membuka halaman unduhan rilis GitHub...');
+      } else {
+        showToast(
+          mac
+            ? 'Paket DMG pembaruan sudah dibuka — seret NORTH ke Applications.'
+            : 'Installer pembaruan dijalankan...'
+        );
+      }
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengunduh pembaruan');
+    } finally {
+      setUpdateInstalling(false);
+    }
+  }
+
+  function renderUpdateBanner() {
+    if (!updateInfo?.hasUpdate || updateDismissed) return null;
+    return (
+      <div className="update-toast-card" role="status" aria-live="polite">
+        <div className="update-toast-head">
+          <div className="update-toast-title-row">
+            <span className="update-toast-dot" />
+            <strong>Pembaruan tersedia · v{updateInfo.latestVersion}</strong>
+          </div>
+          <button
+            type="button"
+            className="update-toast-close"
+            onClick={() => setUpdateDismissed(true)}
+            aria-label="Tutup notifikasi pembaruan"
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <p className="update-toast-desc">
+          Versi baru NORTH sudah rilis di GitHub (saat ini v{APP_VERSION}). Pasang langsung tanpa instal ulang manual.
+        </p>
+        <div className="update-toast-actions">
+          <button
+            type="button"
+            className="update-primary-btn"
+            disabled={updateInstalling}
+            onClick={handleInstallUpdate}
+          >
+            <Download size={14} />
+            <span>{updateInstalling ? 'Mengunduh & memasang...' : 'Perbarui Sekarang'}</span>
+          </button>
+          <button
+            type="button"
+            className="update-later-btn"
+            disabled={updateInstalling}
+            onClick={() => setUpdateDismissed(true)}
+          >
+            Nanti
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   function handleExportData() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -761,8 +874,16 @@ export default function App() {
         {/* Layer 1: Full native 2720x1530 sky + clouds */}
         <img src="/bg-setup.jpg" alt="" className="welcome-layer-sky" draggable="false" />
 
-        {/* Layer 2: Cinematic intro text + Giant tall frosted NORTH rising behind clouds */}
-        <div className="welcome-layer-typo">
+        {/* Layer 2A: Exact pixel-faithful frosted NORTH rising from behind clouds */}
+        <img
+          src="/north-wordmark.png"
+          alt="NORTH"
+          className="welcome-layer-north"
+          draggable="false"
+        />
+
+        {/* Layer 2B: Cinematic character-by-character WELCOME TO THE in exact position */}
+        <div className="welcome-eyebrow-wrap">
           <div className="welcome-eyebrow" aria-label="WELCOME TO THE">
             {eyebrowText.split('').map((ch, idx) => (
               <span
@@ -774,36 +895,6 @@ export default function App() {
               </span>
             ))}
           </div>
-
-          <svg
-            viewBox="0 0 1120 470"
-            className="welcome-north-svg"
-            role="img"
-            aria-label="NORTH"
-          >
-            <defs>
-              <linearGradient id="northGlassGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.86" />
-                <stop offset="52%" stopColor="#e2f0fc" stopOpacity="0.68" />
-                <stop offset="100%" stopColor="#cfe4f8" stopOpacity="0.45" />
-              </linearGradient>
-            </defs>
-            <text
-              x="560"
-              y="390"
-              textAnchor="middle"
-              fill="url(#northGlassGrad)"
-              stroke="rgba(255,255,255,0.62)"
-              strokeWidth="2.5"
-              fontFamily="Impact, 'Arial Narrow', 'Bricolage Grotesque', sans-serif"
-              fontWeight="800"
-              fontSize="430"
-              letterSpacing="18"
-              transform="scale(0.76, 1.18) translate(175, -52)"
-            >
-              NORTH
-            </text>
-          </svg>
         </div>
 
         {/* Layer 3: Crisp 2720x1530 foreground cumulus clouds occluding NORTH as it rises */}
@@ -814,27 +905,21 @@ export default function App() {
           draggable="false"
         />
 
-        {/* Layer 4: High-contrast tagline + Button-to-Progress Mulai button */}
+        {/* Layer 4: Exact clean tagline + playful minimalist glass Mulai button */}
         <div className="welcome-cta-stack">
-          <p className="welcome-tagline-pill">{t(lang, 'tagline')}</p>
+          <p className="welcome-tagline">{t(lang, 'tagline')}</p>
 
           <button
             type="button"
             className={`welcome-start-btn ${
-              welcomeBtnPhase === 'progress'
-                ? 'is-progress'
-                : welcomeBtnPhase === 'done'
-                  ? 'is-done'
-                  : ''
+              welcomeBtnPhase === 'launching' ? 'is-launching' : ''
             }`}
             onClick={handleWelcomeStart}
             aria-label={t(lang, 'start')}
           >
-            {welcomeBtnPhase === 'idle' && <span>{t(lang, 'start')}</span>}
-            {welcomeBtnPhase === 'progress' && <span className="btn-progress-fill" />}
-            {welcomeBtnPhase === 'done' && (
-              <Check size={24} strokeWidth={2.8} className="btn-done-check" />
-            )}
+            <span className="welcome-btn-sheen" aria-hidden="true" />
+            <span className="welcome-btn-label">{t(lang, 'start')}</span>
+            <ArrowRight size={16} strokeWidth={2.3} className="welcome-btn-arrow" />
           </button>
         </div>
       </div>
@@ -1333,11 +1418,30 @@ export default function App() {
                 </p>
                 <div className="settings-row">
                   <span>Versi aplikasi</span>
-                  <span className="settings-pill-badge">v0.6.2.4</span>
+                  <span className="settings-pill-badge">v0.6.2.5</span>
                 </div>
                 <div className="settings-row">
                   <span>Penyimpanan</span>
                   <span className="settings-pill-badge">100% Lokal (Tanpa Server)</span>
+                </div>
+                <div className="settings-row">
+                  <div>
+                    <div>Pembaruan otomatis (GitHub Releases)</div>
+                    {updateStatusMsg && (
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                        {updateStatusMsg}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-white-outline"
+                    disabled={updateChecking}
+                    onClick={handleManualCheckUpdate}
+                  >
+                    <RefreshCw size={13} className={updateChecking ? 'spin-icon' : ''} />
+                    <span>{updateChecking ? 'Memeriksa...' : 'Cek Pembaruan'}</span>
+                  </button>
                 </div>
                 <div className="settings-row">
                   <span>Repositori GitHub</span>
@@ -1371,6 +1475,7 @@ export default function App() {
           </div>
         </div>
 
+        {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}
       </div>
     );
@@ -1713,7 +1818,7 @@ export default function App() {
 
             <button
               type="button"
-              className="pill-dark-btn"
+              className="pill-quiz-white-btn"
               onClick={() => handleStartQuiz()}
             >
               <FileEdit size={14} />
@@ -2058,6 +2163,7 @@ export default function App() {
           </div>
         )}
 
+        {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}
       </main>
     </div>
