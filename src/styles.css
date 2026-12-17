@@ -71,8 +71,9 @@ ul{margin:0}
 .sideLink{
   display:flex;align-items:center;gap:11px;width:100%;text-align:left;
   padding:10px 11px;border-radius:12px;color:#1c3a54;font-size:14.5px;font-weight:500;
+  transition:background 0.15s, transform 0.15s;
 }
-.sideLink:hover{background:#eaf3fa}
+.sideLink:hover{background:#eaf3fa;transform:translateX(4px)}
 .sideLink.on{background:#e3f0fa;color:#0e1c2b;font-weight:600}
 .convHead{
   display:flex;justify-content:space-between;align-items:center;
@@ -101,7 +102,9 @@ ul{margin:0}
   background:rgba(255,255,255,.82);backdrop-filter:blur(14px);
   border:1px solid rgba(255,255,255,.8);border-radius:999px;
   box-shadow:0 6px 18px rgba(10,40,70,.16);color:var(--ink);
+  transition:transform 0.2s;
 }
+.glassBtn:hover,.providerPill:hover{transform:scale(1.02)}
 .iconBtn{width:38px;height:38px;display:grid;place-items:center;border-radius:12px}
 .providerPill{display:flex;align-items:center;gap:7px;padding:8px 14px;font-size:13.5px;max-width:340px;white-space:nowrap;overflow:hidden}
 .providerPill b{font-weight:600}
@@ -111,8 +114,9 @@ ul{margin:0}
   display:flex;align-items:center;gap:7px;background:var(--navy);color:#fff;
   font-weight:600;font-size:13.5px;padding:9px 16px;border-radius:999px;
   box-shadow:0 8px 20px rgba(10,28,46,.28);
+  transition:transform 0.2s, box-shadow 0.2s;
 }
-.quizTopBtn:hover{background:#1a2c40}
+.quizTopBtn:hover{background:#1a2c40;transform:translateY(-2px);box-shadow:0 12px 28px rgba(10,28,46,.35)}
 
 /* ---------- Popover ---------- */
 .pop{
@@ -153,6 +157,7 @@ ul{margin:0}
   border:1px solid rgba(255,255,255,.72);border-radius:20px;
   box-shadow:0 12px 34px rgba(10,40,70,.15);
   padding:18px 22px;color:var(--ink);
+  animation:msgIn .22s ease;
 }
 .aiCard.thinking{display:flex;align-items:center;gap:10px;font-size:14px;color:#274258;padding:14px 18px}
 .aiCard.quizMsgCard{background:transparent;border:0;box-shadow:none;padding:0;backdrop-filter:none}
@@ -202,8 +207,9 @@ ul{margin:0}
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   background:var(--navy);color:#fff;font-weight:600;font-size:14px;
   padding:10px 18px;border-radius:13px;box-shadow:0 6px 16px rgba(10,28,46,.22);
+  transition:transform 0.2s, box-shadow 0.2s;
 }
-.primary:hover{background:#1a2c40}
+.primary:hover{background:#1a2c40;transform:translateY(-2px);box-shadow:0 10px 24px rgba(10,28,46,.3)}
 .primary.wide{width:100%;padding:12px 18px;border-radius:14px}
 .primary.small{padding:8px 13px;font-size:13px;border-radius:11px}
 .softBtn{
@@ -240,7 +246,9 @@ select.glassInput,select{background:rgba(255,255,255,.68);border:1px solid rgba(
   border:1px solid rgba(255,255,255,.72);border-radius:var(--radius);
   box-shadow:0 18px 50px rgba(10,40,70,.18);
   padding:26px 28px;color:var(--ink);
+  animation:panelFadeIn 0.4s ease;
 }
+@keyframes panelFadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .glassSoft{background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.65);border-radius:16px;padding:16px 18px}
 .setupWrap{display:flex;justify-content:center;align-items:flex-start;min-height:100%;padding:24px 12px 50px}
 .providerCard{width:min(520px,100%);padding:28px 32px}
@@ -571,3 +579,78 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 @media (prefers-reduced-motion: reduce){
   .welcomeLetter{opacity:1;transform:none}
 }
+
+/* ---------- Kartu setup & onboarding (sebelumnya tidak ada CSS-nya) ---------- */
+.scrim{display:flex;min-height:100%;padding:24px 12px}
+.scrim>*{margin:auto}
+.modalSheet,.scrim .providerCard{
+  background:var(--glass-soft);backdrop-filter:blur(20px) saturate(1.15);
+  border:1px solid rgba(255,255,255,.72);border-radius:var(--radius);
+  box-shadow:0 18px 50px rgba(10,40,70,.18);color:var(--ink);max-height:none;
+}
+.scrim .chip{border-color:rgba(16,38,60,.18)}
+.scrim .chip.selected{border-color:var(--navy)}
+
+/* ---------- Layout sesuai desain ---------- */
+.scroll{display:flex;flex-direction:column}
+.scroll>*{flex-shrink:0}
+.pageWrap{margin:auto}
+
+/* ---------- Welcome ---------- */
+.welcomeMegaWrap{top:53%}
+.welcomeMega{transform:scaleX(.62);font-size:min(31vw,56vh)}
+.welcomeCloudLayer{position:absolute;inset:0;z-index:3;pointer-events:none;background:url('/clouds.png') center bottom/max(100%,178vh) 116% no-repeat}
+.welcomeBottomText{bottom:9vh}
+
+/* ---------- Pengaturan: langit, bukan layar gelap ---------- */
+.settingsOuter{background:#2f7fc2 url('/sky.jpg') center/cover no-repeat;backdrop-filter:none;align-items:center;padding-top:60px}
+
+/* ---------- Sidebar mini ---------- */
+.side.mini{width:72px;padding:14px 10px 12px;position:static}
+.side.mini .brand b,.side.mini .convHead,.side.mini .convList>*,.side.mini .sideUser>div{display:none}
+.side.mini .convList{flex:1}
+.side.mini .sideTop,.side.mini .sideUser{flex-direction:column;gap:10px;justify-content:center}
+.side.mini .sideLink,.side.mini .newChatBtn{font-size:0;justify-content:center;gap:0}
+
+/* ---------- v0.6.2: latar dari desain ---------- */
+.welcomeScreen{background:#4a8cc6}
+.welcomeStage{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:max(100vw,calc(100vh * 2576 / 1398));aspect-ratio:2576/1398}
+.welcomeStage img{width:100%;height:100%;display:block}
+.welcomeHit{position:absolute;left:43.9%;top:88.3%;width:12.1%;height:6.3%;border-radius:999px}
+.welcomeHit:hover{background:rgba(255,255,255,.22)}
+.app,.app[data-bg="sky"]{background-image:url('/bg-app.jpg')}
+.app:has(.scrim){background-image:url('/bg-setup.jpg')}
+.settingsOuter{background-image:url('/bg-app.jpg')}
+
+/* ---------- Ukuran diambil dari desain (kanvas 1288px) ---------- */
+body,.topTitle,h1,h2,h3,h4,.brand{font-family:"Segoe UI",Figtree,system-ui,sans-serif}
+:root{--navy:#10172a;--ink:#0e1628}
+.app{position:fixed;left:0;top:0;width:1288px;height:calc(100vh / var(--z,1));transform:scale(var(--z,1));transform-origin:0 0}
+.side{width:260px;padding:28px 28px 12px}.side.mini{width:80px;padding:28px 14px 12px}
+.sideTop{padding:0 0 22px}.newChatBtn{height:35px;border-radius:8px;margin:0 0 20px;font-size:14px}
+.sideLink{height:35px;margin-bottom:4px;border-radius:8px;font-size:14px}
+.top{padding:20px 22px 10px 38px}.topTitle{font-size:16px}
+.providerPill,.quizTopBtn{height:31px;font-size:13px;padding:0 14px}
+.app[data-view="progress"] .providerPopWrap{display:none}
+.col{max-width:590px}.md{font-size:13.5px;line-height:1.42}
+.aiCard{padding:16px 15px;border-radius:14px}.me{font-size:13.5px;border-radius:15px 15px 0 15px}
+.comp{max-width:750px;height:57px;border-radius:14px;margin-bottom:13px;padding-left:15px}
+.sendBtn{width:31px;height:31px}
+.quizCard{padding:22px;border-radius:20px}.quizQuestion{font-size:22px}
+.quizOption{height:36px;border-radius:8px;font-size:13px}.optLetter{background:none}
+.settingsPanel{width:689px;grid-template-columns:211px 1fr;max-height:none;min-height:449px}
+.settingsTab{font-size:13px;height:35px}.settingRow{font-size:13px;padding:9px 0}
+.backPill{left:30px;top:29px}
+.app[data-view="profile"] .pageWrap{width:748px}
+.profileGrid{grid-template-columns:361px 364px;gap:23px}
+.app[data-view="profile"] .glassPanel{padding:22px}
+.app[data-view="progress"] .pageWrap{width:773px;margin-top:0}
+.progressPanel{padding:26px 23px}.progressPanel h1{font-size:22px}
+.mountainWrap{border:0;background:none;border-radius:0}
+.onboardingSheet{width:488px;padding:24px 22px}.onboardQ{font-size:22px}
+.onboardingSheet .chip{padding:5px 12px;border-radius:7px;font-size:13px;border:1px solid #9fb6cc}
+.onboardingSheet .chip.selected{background:var(--navy)}
+.scrim .providerCard{width:367px;padding:28px 23px}
+.scrim .providerCard .chip,.scrim .providerCard .primary,.scrim .providerCard .glassInput{border-radius:999px}
+.app:not(:has(.side)) .providerForm>.mut,.app:not(:has(.side)) .providerForm .linkSmall,.app:not(:has(.side)) .providerForm ~ * .linkSmall,.app:not(:has(.side)) .providerCard a,.app:not(:has(.side)) .providerCard>p.tiny{display:none}
+.scroll{scroll-behavior:auto}

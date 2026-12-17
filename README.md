@@ -1,13 +1,9 @@
-<<<<<<< HEAD
-# NORTH — Personal AI Learning Platform (v0.6.0.1)
-=======
-# NORTH — Personal AI Learning Platform (v0.6.1)
->>>>>>> 1e0563b (docs: update version to v0.6.1 in README and add macOS build instructions)
+# NORTH — Personal AI Learning Platform (v0.6.0)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="110" height="110" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.6.1</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
+  <p align="center"><b>v0.6.0</b> · Desktop app (Tauri + React + Vite) untuk belajar satu-satu dengan tutor AI pribadi.<br>BYOK — bawa API key sendiri, tidak ada server NORTH, tidak ada AI bawaan.</p>
   <p align="center">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square">
@@ -17,11 +13,7 @@
 
 ---
 
-<<<<<<< HEAD
-## ✨ Baru di v0.6.0.1 — Sky & Glass
-=======
-## ✨ Baru di v0.6.1 — Sky & Glass
->>>>>>> 1e0563b (docs: update version to v0.6.1 in README and add macOS build instructions)
+## ✨ Baru di v0.6.0 — Sky & Glass
 
 Rilis ini merombak pengalaman belajar NORTH: tampilan langit-awan dengan panel kaca, renderer konten edukatif lengkap, alur belajar terstruktur, dan kuis slide yang benar-benar terkunci setelah dijawab.
 
@@ -90,7 +82,7 @@ Prompt tutor ada di `src/prompts.js` (`buildSystemPrompt`). Prinsip utamanya:
 
 ---
 
-## 🃏 Cara kerja kuis v0.6.1
+## 🃏 Cara kerja kuis v0.6.0
 
 1. Klik **Buat Kuis** / **Uji pemahaman**, atau ketik permintaan kuis di chat.
 2. NORTH mengumpulkan **materi pelajaran** dari pesan-pesan terakhir (maks ±5.600 karakter) dan mengirimnya sebagai satu-satunya sumber kebenaran ke model.
@@ -111,14 +103,12 @@ Prompt tutor ada di `src/prompts.js` (`buildSystemPrompt`). Prinsip utamanya:
 
 | Versi | File | Catatan |
 |---|---|---|
-| **v0.6.1** | `NORTH_0.6.1_x64-setup.exe` | NSIS installer x64 — Windows 10/11 |
-| **v0.6.1** | macOS-arm64 | DMG installer — Apple Silicon (M1/M2/M3) |
+| **v0.6.0** | [`NORTH_0.6.0_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.0/NORTH_0.6.0_x64-setup.exe) | NSIS installer x64 — Windows 10/11 |
 
-Installer Windows v0.6.1 dibangun otomatis oleh GitHub Actions setiap push ke `main`:
+Installer Windows v0.6.0 dibangun otomatis oleh GitHub Actions setiap push ke `main`:
 
-- Buka tab **Actions → Windows installer** → unduh artifact **NORTH-setup** (`NORTH_0.6.1_x64-setup.exe`).
-- Buka tab **Actions → macOS installer** → unduh artifact **NORTH-macos-arm64** (`.dmg` + `.app`).
-- Atau build sendiri:
+- Buka tab **Actions → Windows installer** → unduh artifact **NORTH-setup** (`NORTH_0.6.0_x64-setup.exe`).
+- Atau build sendiri di Windows:
 
 **Prasyarat:** Node.js LTS · Rust (`rustup`) · MSVC C++ Build Tools · WebView2 Runtime
 
@@ -128,7 +118,7 @@ cd NORTH
 npm install
 npm run tauri dev      # pengembangan
 npm run tauri build    # installer NSIS x64
-# Output: src-tauri/target/release/bundle/nsis/NORTH_0.6.1_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH_0.6.0_x64-setup.exe
 ```
 
 > Installer 0.5.x lama sudah dihapus dari repo. Selalu ambil build dari Actions/Releases terbaru.

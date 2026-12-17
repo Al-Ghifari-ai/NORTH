@@ -15,7 +15,7 @@ import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz, extractRoadma
 import Markdown from './markdown.jsx';
 import QuizCard from './quiz.jsx';
 
-const APP_VERSION_FALLBACK = '0.6.1';
+const APP_VERSION_FALLBACK = '0.6.2';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -62,27 +62,9 @@ function playChime() {
 function WelcomeScreen({ appVersion, settings, setSettings, onContinue }) {
   const letters = 'NORTH'.split('');
   return <div className="welcomeScreen">
-    <div className="welcomeAurora" aria-hidden="true" />
-    <div className="welcomeMegaWrap">
-      <div className="welcomeMega" aria-label="NORTH">
-        {letters.map((ch, i) => <span key={i} className="welcomeLetter" style={{ '--i': i }}>{ch}</span>)}
-      </div>
-    </div>
-    <div className="welcomeClouds welcomeClouds-back" aria-hidden="true"><span /><span /><span /></div>
-    <div className="welcomeClouds welcomeClouds-front" aria-hidden="true"><span /><span /><span /><span /></div>
-    <div className="welcomeTopText">
-      <div className="welcomeKicker">WELCOME TO THE</div>
-    </div>
-    <div className="welcomeBottomText">
-      <p className="welcomeTag">Belajar lebih tenang, terarah, dan sesuai ritmemu.</p>
-      <button className="welcomeBtn" onClick={onContinue}>Mulai</button>
-    </div>
-    <div className="welcomeFoot">
-      <select aria-label="Bahasa" value={settings?.language || 'id'} onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}>
-        <option value="id">Bahasa Indonesia</option>
-        <option value="en">English</option>
-      </select>
-      <span>Versi {appVersion}</span>
+    <div className="welcomeStage">
+      <img src="/bg-welcome.jpg" alt="Welcome to the NORTH. Belajar lebih tenang, terarah, dan sesuai ritmemu." draggable="false" />
+      <button type="button" className="welcomeHit" onClick={onContinue} aria-label="Mulai" />
     </div>
   </div>;
 }
@@ -267,14 +249,14 @@ function Onboarding({ profile, setProfile, onDone }) {
 /* ------------------------------------------------------------------ */
 /* Sidebar                                                            */
 /* ------------------------------------------------------------------ */
-function Sidebar({ view, setView, convs, activeConv, onNewConv, onDeleteConv, onSelectConv, onOpenSetup, onOpenData, onOpenSettings, onCollapse }) {
-  return <aside className="side">
+function Sidebar({ view, setView, convs, activeConv, onNewConv, onDeleteConv, onSelectConv, onOpenSetup, onOpenData, onOpenSettings, onCollapse, mini }) {
+  return <aside className={'side' + (mini ? ' mini' : '')}>
     <div className="sideTop">
       <div className="brand">
         <img className="logo" src="/logo.png" alt="" width="34" height="34" onError={e => { e.currentTarget.style.display = 'none'; }} />
         <b>NORTH</b>
       </div>
-      <button type="button" className="iconPlain" onClick={onCollapse} aria-label="Tutup sidebar"><ChevronDown size={18} style={{ transform: 'rotate(90deg)' }} /></button>
+      <button type="button" className="iconPlain" onClick={onCollapse} aria-label={mini ? 'Buka sidebar' : 'Tutup sidebar'}><ChevronDown size={18} style={{ transform: mini ? 'rotate(-90deg)' : 'rotate(90deg)' }} /></button>
     </div>
     <button type="button" className="newChatBtn" onClick={onNewConv}><Plus size={17} /> Chat baru</button>
     <nav className="sideNav">
@@ -439,37 +421,19 @@ function ProfileView({ draft, setDraft, settings, setSettings, setView, setNotic
 /* ------------------------------------------------------------------ */
 function MountainArt({ pct, subject }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const markerX = 120 + (clamped / 100) * 440;
-  const markerY = 182 - (clamped / 100) * 96;
-  const peakX = 575, peakY = 70;
+  const k = clamped / 100, mx = 165 + k * 640, my = 528 - k * 243;
+  const mark = { fontSize: 27, fontWeight: 600, fill: '#0e1628' };
   return <div className="mountainWrap">
-    <svg viewBox="0 0 760 230" role="img" aria-label={'Progres menuju ' + subject}>
-      <defs>
-        <linearGradient id="mtA" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#f4f8fb" /><stop offset="100%" stopColor="#c9dceb" /></linearGradient>
-        <linearGradient id="mtB" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#dbe9f4" /><stop offset="100%" stopColor="#9ab8d1" /></linearGradient>
-        <linearGradient id="mtC" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b9d0e3" /><stop offset="100%" stopColor="#6d94b4" /></linearGradient>
-      </defs>
-      <polygon points="0,230 120,150 190,185 270,120 340,170 420,105 500,160 575,92 650,165 760,120 760,230" fill="url(#mtA)" />
-      <polygon points="300,230 430,120 500,165 575,70 665,150 760,95 760,230" fill="url(#mtB)" />
-      <polygon points="455,230 575,70 640,130 700,105 760,160 760,230" fill="url(#mtC)" opacity=".85" />
-      <polygon points="575,70 552,112 576,102 598,118" fill="#ffffff" opacity=".9" />
-      <path d={`M120 182 C 190 168, 225 160, 270 138 C 330 110, 380 112, 430 96 C 480 82, 520 80, ${markerX} ${markerY}`} fill="none" stroke="#10263c" strokeWidth="2.4" strokeDasharray="7 6" strokeLinecap="round" />
-      <path d={`M${markerX} ${markerY} L${peakX} ${peakY}`} fill="none" stroke="#0b1f33" strokeWidth="5" opacity=".22" strokeDasharray="2 9" strokeLinecap="round" />
-      <path d={`M${markerX} ${markerY} L${peakX} ${peakY}`} fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" />
-      <circle cx="120" cy="182" r="5" fill="#10263c" />
-      <circle cx="270" cy="138" r="5" fill="#10263c" />
-      <circle cx="430" cy="96" r="5" fill="#10263c" />
-      <circle cx={markerX} cy={markerY} r="8" fill="#10263c" />
-      <circle cx={markerX} cy={markerY} r="2.6" fill="#ffffff" />
-      <g transform="translate(575 70)">
-        <line x1="0" y1="0" x2="0" y2="-30" stroke="#10263c" strokeWidth="2.4" strokeLinecap="round" />
-        <path d="M3 -30 H28 L19 -23 L28 -16 H3 Z" fill="#10263c" />
-      </g>
-      <text x="120" y="208" fontSize="12" fill="#17324a" fontWeight="600" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Base Camp · Dasar AI ✓</text>
-      <text x="270" y="163" fontSize="12" fill="#17324a" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Konsep Fundamental ✓</text>
-      <text x={Math.min(540, markerX + 16)} y={Math.min(120, Math.max(40, markerY - 16))} fontSize="12" fill="#17324a" fontWeight="600" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Kamu di sini · {clamped}%</text>
-      <text x="600" y="30" fontSize="12" fill="#17324a" fontWeight="600">Puncak: {subject}</text>
-      <text x="600" y="46" fontSize="10" fill="#45657f">target</text>
+    <svg viewBox="0 0 1457 597" role="img" aria-label={'Progres menuju ' + subject}>
+      <image href="/mountain.jpg" width="1457" height="597" />
+      <path d={`M165 528 L${mx} ${my}`} stroke="#0e1628" strokeWidth="8" />
+      <path d={`M${mx} ${my} L805 125`} stroke="#3d5573" strokeWidth="6" strokeDasharray="14 12" />
+      <circle cx="165" cy="528" r="14" fill="#0e1628" />
+      <circle cx={mx} cy={my} r="17" fill="#0e1628" stroke="#fff" strokeWidth="7" />
+      <text x="196" y="551" {...mark}>Base Camp · Dasar{clamped > 0 ? ' ✓' : ''}</text>
+      <text x={mx + 52} y={clamped ? my + 10 : my - 28} {...mark}>Kamu di sini · {clamped}%</text>
+      <path d="M805 125V65l50 17-50 18" fill="#0e1628" stroke="#0e1628" strokeWidth="6" />
+      <text x="855" y="97" {...mark}>Puncak: {subject}</text>
     </svg>
   </div>;
 }
@@ -498,6 +462,7 @@ function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz, r
           <p className="mut">Ringkasan pemahamanmu {range === 0 ? 'semua waktu' : range + ' hari terakhir'}</p>
         </div>
         <select className="topicFilter" value={topicFilter} onChange={e => setTopicFilter(e.target.value)} aria-label="Topik">
+          {!topicsAll.length && <option value={topicFilter}>{subject}</option>}
           {topicsAll.map(([t]) => <option key={t}>{t}</option>)}
         </select>
       </div>
@@ -1190,6 +1155,14 @@ export default function App() {
   const showNextOptions = view === 'chat' && activeProvider && lastMsg && lastMsg.role === 'assistant' && !lastMsg.quiz && !lastMsg.streaming && !busy && String(lastMsg.content || '').trim().length > 0;
   const nextRoadmapDay = activeRoadmap ? Number(activeRoadmap.currentDay || 1) : null;
 
+  useEffect(() => {
+    const fit = () => document.documentElement.style.setProperty('--z', window.innerWidth / 1288);
+    fit(); window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+
+  useEffect(() => { if (view !== 'chat' && scrollRef.current) scrollRef.current.scrollTop = 0; }, [view]);
+
   if (view === 'welcome') {
     return <WelcomeScreen appVersion={appVersion} settings={settings} setSettings={setSettings} onContinue={() => {
       if (providers.length === 0) setView('setup');
@@ -1198,17 +1171,18 @@ export default function App() {
     }} />;
   }
 
-  return <div className="app">
-    {showSidebar && <Sidebar
+  const bare = !profile && (view === 'onboarding' || view === 'setup');
+
+  return <div className="app" data-view={view}>
+    {!bare && <Sidebar mini={!showSidebar}
       view={view} setView={setView} convs={convs} activeConv={activeConv}
       onNewConv={newConv} onDeleteConv={deleteConv} onSelectConv={selectConv}
       onOpenSetup={() => setView('setup')} onOpenData={() => setView('data')} onOpenSettings={() => setView('settings')}
-      onCollapse={() => setShowSidebar(false)}
+      onCollapse={() => setShowSidebar(v => !v)}
     />}
 
     <div className="main">
-      <header className="top">
-        {!showSidebar && <button type="button" className="iconBtn glassBtn" onClick={() => setShowSidebar(true)} aria-label="Buka menu"><Menu size={18} /></button>}
+      {!bare && <header className="top">
         <strong className="topTitle">{headerTitle}</strong>
         <span className="grow" />
         {view === 'profile' ? (
@@ -1242,9 +1216,9 @@ export default function App() {
               <button type="button" className="pick" onClick={() => { setShowModels(false); setView('setup'); }}><Plus size={15} /> Kelola penyedia…</button>
             </div>}
           </div>}
-          {activeProvider && <button type="button" className="quizTopBtn" onClick={() => startQuiz('')} disabled={quizBusy || busy}><Plus size={15} /> <SquarePen size={15} /> {quizBusy ? 'Menyiapkan…' : 'Buat Kuis'}</button>}
+          {activeProvider && <button type="button" className="quizTopBtn" onClick={() => startQuiz('')} disabled={quizBusy || busy}><SquarePen size={15} /> {quizBusy ? 'Menyiapkan…' : 'Buat Kuis'}</button>}
         </>)}
-      </header>
+      </header>}
 
       {err && <div className="banner err" role="alert"><span>{err}</span><button type="button" className="linkBtn" onClick={() => setErr('')}>Tutup</button></div>}
       {notice && <div className="banner ok">{notice}</div>}
