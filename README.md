@@ -1,4 +1,4 @@
-# NORTH — Personal AI Learning Platform (v0.6.0)
+# NORTH — Personal AI Learning Platform (v0.6.0.1)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="110" height="110" style="border-radius:24px;box-shadow:0 12px 24px rgba(14,58,97,.25)">
@@ -13,7 +13,7 @@
 
 ---
 
-## ✨ Baru di v0.6.0 — Sky & Glass
+## ✨ Baru di v0.6.0.1 — Sky & Glass
 
 Rilis ini merombak pengalaman belajar NORTH: tampilan langit-awan dengan panel kaca, renderer konten edukatif lengkap, alur belajar terstruktur, dan kuis slide yang benar-benar terkunci setelah dijawab.
 
@@ -103,7 +103,7 @@ Prompt tutor ada di `src/prompts.js` (`buildSystemPrompt`). Prinsip utamanya:
 
 | Versi | File | Catatan |
 |---|---|---|
-| **v0.6.0** | [`NORTH_0.6.0_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.0/NORTH_0.6.0_x64-setup.exe) | NSIS installer x64 — Windows 10/11 |
+| **v0.6.0.1** | [`NORTH_0.6.0_x64-setup.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.0/NORTH_0.6.0_x64-setup.exe) | NSIS installer x64 — Windows 10/11 |
 
 Installer Windows v0.6.0 dibangun otomatis oleh GitHub Actions setiap push ke `main`:
 
