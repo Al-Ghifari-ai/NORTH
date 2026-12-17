@@ -9,6 +9,7 @@ const K = {
   activeConvId:'north.activeConvId.v2',
   progress:'north.progress.v2',
   settings:'north.settings.v2',
+  roadmaps:'north.roadmaps.v2',
 };
 
 // NORTH rename dari Ridge: pindahkan data lama satu kali, jangan hapus legacy
@@ -21,6 +22,7 @@ const LEGACY = {
   activeConvId:'ridge.activeConvId.v2',
   progress:'ridge.progress.v2',
   settings:'ridge.settings.v2',
+  roadmaps:'ridge.roadmaps.v2',
 };
 function migrateLegacy(){
   try{
@@ -57,8 +59,10 @@ export const store = {
   setActiveConvId(v){ write(K.activeConvId, v) },
   getProgress(){ return read(K.progress, defaultProgress()) },
   setProgress(v){ write(K.progress, v) },
-  getSettings(){ return read(K.settings, {searchEnabled:true, detailed:true}) },
+  getSettings(){ return {searchEnabled:true, streamEnabled:true, autoContinue:true, ...read(K.settings, {})} },
   setSettings(v){ write(K.settings, v) },
+  getRoadmaps(){ return read(K.roadmaps, {}) },
+  setRoadmaps(v){ write(K.roadmaps, v) },
   exportAll(){
     const out={};
     Object.values(K).forEach(k=>{ try{ out[k]=JSON.parse(localStorage.getItem(k)||'null') }catch{ out[k]=null } });

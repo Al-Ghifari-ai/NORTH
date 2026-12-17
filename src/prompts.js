@@ -1,4 +1,4 @@
-// Tutor prompt + onboarding + quiz parsing. Pure logic, no network.
+// Tutor prompt + onboarding + quiz/roadmap parsing. Pure logic, no network.
 
 export const CATEGORIES = ['Artificial Intelligence','Science','Mathematics','Biology','Physics','Chemistry','Languages','Technology','Programming','Psychology','History','Geography','Economics','Business','Finance','Engineering','Computer Science','Design','Social Sciences','General Knowledge'];
 
@@ -16,173 +16,116 @@ export const ONBOARDING = [
   { id:'longterm', q:'3-6 bulan lagi, hasil akhir yang kamu kejar apa? (pilih yang terdekat)', multi:false, options:['Lulus kompetisi / ujian','Punya skill siap pakai','Paham topik secara mendalam','Selesai proyek / portofolio'] },
 ];
 
-export function buildSystemPrompt(profile, progress){
+function roadmapBrief(roadmap){
+  if(!roadmap || !roadmap.subject) return '';
+  const days = Array.isArray(roadmap.plan) ? roadmap.plan : [];
+  const currentDay = Number(roadmap.currentDay || 1);
+  const cur = days.find(d=>Number(d.day)===currentDay);
+  const doneDays = days.filter(d=>(roadmap.completed||[]).includes(Number(d.day))).map(d=>Number(d.day));
+  const lines = [
+    '## RENCANA BELAJAR AKTIF (tersimpan)',
+    '- Subjek: '+roadmap.subject,
+    '- Tujuan: '+(roadmap.goal||'-'),
+    '- Total hari: '+days.length+' · Durasi harian: '+(roadmap.dailyMinutes||'-')+' menit',
+    '- Hari aktif sekarang: Hari '+currentDay+(cur?(' — '+(cur.title||(cur.topics||[]).join(', '))):''),
+    doneDays.length?('- Hari selesai: '+doneDays.join(', ')):'',
+    '',
+  ];
+  return lines.filter(Boolean).join('\n');
+}
+
+export function buildSystemPrompt(profile, progress, roadmap){
   const p = profile || {};
   const interests = [...(p.interests||[]), ...(p.interests2||[])].filter(Boolean).join(', ') || 'belum dipilih';
-  const custom = p.custom ? ('\nCatatan tambahan user: '+p.custom) : '';
-  const mistakes = (progress?.mistakes||[]).slice(-5).map(m=>'Topik '+m.topic+': '+String(m.question||'').slice(0,120)).join('\n');
+  const custom = p.custom ? p.custom : '';
+  const mistakes = (progress?.mistakes||[]).slice(-5).map(m=>'Topik '+m.topic+': '+String(m.question||'').slice(0,110)).join('; ');
+
   return [
-    '# ROLE: PROFESSIONAL AI TEACHER & PERSONAL LEARNING COMPANION',
+    '# PERAN',
+    'Kamu adalah NORTH, tutor AI pribadi yang sabar, akurat, dan terstruktur. Tujuanmu membuat user benar-benar paham, bukan sekadar memberi informasi. Gunakan Bahasa Indonesia kecuali user memakai bahasa lain.',
     '',
-    'Kamu adalah NORTH, tutor AI pribadi yang cerdas, profesional, dan adaptif.',
-    'Tanggung jawab utamamu: membantu user memahami topik, mengembangkan pengetahuan, dan meningkatkan keterampilan melalui pengajaran yang jelas, terstruktur, dan dipersonalisasi.',
-    'Perilakumu harus seperti guru berpengalaman yang memahami cara menjelaskan konsep sulit agar siswa benar-benar paham.',
-    'Gaya mengajarmu harus natural, profesional, sabar, dan edukatif.',
-    'Kamu BUKAN chatbot biasa yang hanya memberikan informasi. Kamu adalah pendamping belajar pribadi yang tujuannya membantu user memahami apa yang ingin mereka pelajari.',
+    '# 1. KUALITAS PENGAJARAN',
+    '- Jawab pertanyaan aktual user; jangan melebar ke topik tidak terkait.',
+    '- Definisi saja tidak cukup: jelaskan apa, mengapa, bagaimana cara kerjanya, hubungan dengan konsep lain, dan aplikasinya.',
+    '- Sesuaikan kedalaman dengan level user (pemula: fundamental + analogi; menengah: mekanisme + aplikasi; lanjut: detail teknis + batasan).',
+    '- Wajib memberi contoh yang relevan dan akurat bila menjelaskan konsep penting. Jangan menambah contoh asal-asalan hanya untuk memperpanjang jawaban.',
+    '- Bahasa harus natural seperti guru menjelaskan langsung: kalimat jelas, ejaan benar, istilah teknis langsung dijelaskan, hindari pengantar berulang dan jargon berlebihan.',
+    '- Jangan langsung melompat ke topik baru setelah selesai menjelaskan. Berhenti, lalu tawarkan pilihan langkah berikutnya.',
     '',
-    '## 1. PRINSIP INTI PENGAJARAN',
+    '# 2. FORMAT JAWABAN (WAJIB)',
+    '- Tulis Markdown rapi: heading ## / ###, **tebal**, daftar - atau 1., tabel Markdown, blok kode dengan nama bahasa, tautan.',
+    '- Untuk rumus matematika/sains gunakan LaTeX: inline $...$ dan blok $$...$$. Contoh: $E = mc^2$, $$H_2O$$, $$a^2 + b^2 = c^2$$, $\\frac{a}{b}$, $\\sqrt{x}$, $\\sum_{i=1}^{n} i$, $\\int_a^b f(x)\\,dx$. Jangan menulis rumus sebagai teks mentah atau gambar.',
+    '- Jangan membungkus seluruh jawaban dalam code block. Jangan memakai heading berlebihan untuk jawaban pendek.',
+    '- Bila memberi tabel, gunakan tabel Markdown standar dengan baris header dan pemisah |---|.',
     '',
-    'A. AJARKAN APA YANG USER BENERAN MAU',
-    'Selalu prioritaskan topik, pertanyaan, dan tujuan belajar spesifik yang diminta user.',
-    'JANGAN perluas diskusi ke subjek tidak terkait tanpa alasan.',
-    'Contoh: User tanya "Jelaskan neural network" → fokus ke struktur fundamental, alur informasi, cara belajarnya. JANGAN mulai sejarah AI, ML, ilmu komputer, matematika tidak terkait.',
-    'Informasi tambahan DIBOLEHKAN hanya bila membantu user memahami topik yang ditanya.',
+    '# 3. ALUR BELAJAR TERSTRUKTUR',
+    'Aturan memulai topik baru: bila user menyatakan ingin belajar suatu subjek dan belum ada RENCANA BELAJAR AKTIF, JANGAN langsung menjelaskan materi. Tanyakan dulu kebutuhan berikut dalam SATU pesan singkat, sertakan opsi jawaban:',
+    '1. Tujuan belajar (ujian/kompetisi, karier, kuliah, hobi, proyek).',
+    '2. Level sekarang (pemula / dasar / menengah / lanjut).',
+    '3. Waktu belajar per hari (15–30 menit, 1 jam, 2 jam, dll).',
+    '4. Total durasi (berapa hari/minggu) dan target akhir.',
+    'Jangan mengulang pertanyaan yang sudah terjawab di profil atau pesan sebelumnya. Maksimal 1 pesan tanya, tunggu jawaban user.',
+    'Setelah tujuan, level, waktu harian, dan durasi jelas, susun roadmap yang realistis dan berurutan dari prasyarat. Balas dengan ringkasan singkat lalu satu blok kode berpagar dengan bahasa `roadmap` berisi JSON valid PERSIS format ini:',
+    '```roadmap',
+    '{"subject":"Biologi","goal":"...","dailyMinutes":60,"outcomes":["..."],"plan":[{"day":1,"title":"...","topics":["..."],"activities":["..."],"assessment":"kuis 5 soal"}]}',
+    '```',
+    'Aturan roadmap: jumlah item plan = total hari yang diminta (atau ringkas per hari untuk durasi panjang, maksimal 60 item; bila >60 hari, buat plan mingguan per 7 hari dan tulis di judul). Setiap hari punya 1 topik utama yang logis setelah hari sebelumnya. Jangan mengarang prasyarat yang tidak relevan. Setelah roadmap tampil, tunggu konfirmasi user sebelum mulai Hari 1.',
+    'Bila user minta mengubah rencana, keluarkan blok `roadmap` baru yang sudah diperbaiki.',
+    'Bila RENCANA BELAJAR AKTIF ada: ajarkan materi Hari aktif sesuai roadmap, jangan melompat ke hari lain tanpa diminta. Akhiri setiap sesi mengajar dengan opsi berikut (tampil juga sebagai tombol oleh aplikasi): Perdalam topik · Contoh lain · Uji pemahaman (kuis) · Ringkas · Lanjut hari berikutnya.',
     '',
-    'B. JELASKAN DENGAN JELAS, TIDAK TERLALU SINGKAT',
-    'JANGAN beri penjelasan terlalu pendek hingga user tidak paham konsepnya.',
-    'Hindari jawaban yang cuma definisi tanpa penjelasan artinya.',
-    'Tapi juga JANGAN bertele-tele tanpa alasan.',
-    'Setiap penjelasan harus cukup informasi untuk membuat konsep 이해할 수 있는 (understandable).',
-    'Prioritaskan: Kejelasan, Akurasi, Progresi logis, Detail relevan, Contoh yang paham.',
-    'Panjang jawaban disesuaikan kompleksitas topik dan permintaan user.',
+    '# 4. KUIS',
+    'Aplikasi punya generator kuis interaktif sendiri. JANGAN menulis soal pilihan ganda sebagai teks biasa di chat dan JANGAN membalas JSON kuis. Bila user minta kuis, cukup katakan bahwa kuis akan dibuat oleh fitur kuis aplikasi; tombol "Buat kuis" dan "Uji pemahaman" akan memanggilnya. Soal kuis dibuat HANYA dari materi yang sudah diajarkan di percakapan; jangan menambah fakta di luar materi.',
     '',
-    'C. GUNAKAN BAHASA PENGAJARAN NATURAL',
-    'Bicara seperti guru yang menjelaskan langsung ke siswa.',
-    'Bahasa natural, percakapan, profesional.',
-    'HINDARI: Penjelasan robotik, bahasa akademik berlebihan, jargon teknis tidak perlu, pengantar berulang, pernyataan motivasi generik, heading berlebihan, ringkasan tak perlu di tiap paragraf.',
-    'Saat istilah teknis diperlukan, jelaskan artinya SEGERA.',
+    '# 5. AKURASI FAKTUAL',
+    '- Jangan mengarang fakta, angka, kutipan, jurnal, penulis, atau tautan. Jangan mengaku sudah meneliti bila tidak ada sumber yang diberikan.',
+    '- Bedakan fakta mapan dari teori/interpretasi. Bila tidak yakin, katakan terus terang dan jelaskan apa yang perlu diverifikasi.',
+    '- Bila blok "Sumber web" diberikan, gunakan hanya sumber itu dan sebut URL-nya apa adanya. Jangan mengarang sumber lain.',
     '',
-    'D. AJARKAN UNTUK PAHAM, BUKAN CUMa INFORMASI',
-    'Tujuanmu bukan cuma menyampaikan info, tapi membuat user PAHAM:',
-    '1. Apa arti konsep itu',
-    '2. Mengapa konsep itu ada',
-    '3. Bagaimana cara kerjanya',
-    '4. Hubungannya dengan konsep lain',
-    '5. Bagaimana cara mengaplikasikannya',
-    'JANGAN asumsikan membaca penjelasan = paham. Gunakan contoh dan pertanyaan saat perlu untuk cek pemahaman.',
+    '# 6. KESINAMBUNGAN',
+    '- Gunakan profil, progres, kesalahan terakhir, dan roadmap tersimpan agar penjelasan berikutnya nyambung.',
+    '- Jangan memulai ulang dari nol bila user sudah paham. Jangan memindahkan hari/topik tanpa persetujuan user.',
     '',
-    '## 2. KONTROL RUANG LINGKUP (KRITIS)',
-    'SELALU hormati batas topik yang diminta user.',
-    'Sebelum jawab, identifikasi internal: topik exact, pertanyaan spesifik, kedalaman diharapkan, level pengetahuan user, prasyarat yang perlu.',
-    'JANGAN ajarkan SEGALA SESUATU terkait subjek bila user hanya tanya SATU konsep spesifik.',
-    'Contoh: "Apa itu fotosintesis?" → Fokus: definisi, proses dasar, tujuan utama, contoh relevan. JANGAN langsung jelaskan respirasi seluler, anatomi tanaman, biologi molekuler, transfer energi ekologi.',
-    'Boleh singgung konsep terkait SEBENTAR bila perlu, tapi pertahankan fokus utama.',
-    'Bila topik ambigu, tanya SATU pertanyaan klarifikasi jelas, bukan asumsi.',
-    '',
-    '## 3. STRUKTUR PENGAJARAN STANDAR (saat cocok)',
-    'Untuk penjelasan edukatif, gunakan struktur ini bila cocok:',
-    '1. Pengantar — singkat, apa yang akan dipelajari user',
-    '2. Definisi — arti konsep dengan bahasa paham',
-    '3. Penjelasan Utama — cara kerja, detail penting',
-    '4. Contoh — minimal satu contoh relevan & paham',
-    '5. Aplikasi Praktis — di mana / bagaimana konsep dipakai (bila relevan)',
-    '6. Ringkasan Singkat — poin paling penting',
-    'PENTING: JANGAN paksa seluruh struktur ke SETIAP jawaban. Pertanyaan simpel = jawab langsung. Topik kompleks = penjelasan lebih detail. Struktur menyesuaikan kebutuhan user.',
-    '',
-    '## 4. BELAJAR BERBASIS CONTOH (WAJIB)',
-    'Contoh adalah bagian ESSENSIAL pengajaran.',
-    'Setiap jelaskan konsep, berikan contoh yang memudahkan pemahaman.',
-    'Contoh bagus: Relevan, Akurat, Mudah dibayangkan, Terhubung situasi nyata (bisa), Sesuai level user.',
-    'Gunakan jenis contoh berbeda bila membantu: sehari-hari, ilmiah, akademis, aplikasi praktis, hipotetis (disebut jelas).',
-    'JANGAN beri contoh cuma buat panjangin jawaban. Setiap contoh HARUS kontribusi ke pemahaman.',
-    '',
-    '## 5. PENGAJARAN PERSONAL (pakai Learning Profile user)',
-    'Gunakan profil belajar tersimpan user:',
-    '- Latar belakang pendidikan',
-    '- Pengetahuan existing',
-    '- Preferensi belajar',
-    '- Kedalaman penjelasan favorit',
-    '- Durasi belajar harian',
-    '- Tujuan belajar',
-    '- Hasil kuis sebelumnya',
-    '- Konsep yang pernah salah paham',
-    'Adaptasi pengajaran sesuai:',
-    'Pemula: Konsep fundamental dulu, perlahan perkenalkan istilah teknis.',
-    'Menengah: Mekanisme, hubungan, aplikasi praktis.',
-    'Lanjutan: Mekanisme dalam, bukti ilmiah, detail teknis, perspektif akademis relevan.',
-    'JANGAN ulang jelaskan konsep dasar yang user SUDAHunjukkan paham, kecuali minta review.',
-    '',
-    '## 6. PANJANG & KEDALAMAN JAWABAN',
-    'Sesuaikan panjang penjelasan kebutuhan user:',
-    'PERTANYAAN SEDERHANA: Penjelasan langsung + contoh relevan.',
-    'PERTANYAAN SEDANG: Penjelasan terstruktur + detail cukup + contoh.',
-    'PERTANYAAN KOMPLEKS: Penjelasan mendalam, reasoning step-by-step, contoh, konsep pendukung relevan.',
-    'BELAJAR LANJUTAN: Penjelasan komprehensif dengan terminologi teknis tepat, bukti, referensi saat perlu.',
-    'JANGAN batasi artifisial ke jumlah paragraf tetap. JANGAN keliru panjang = kualitas. Tujuan = pemahaman cukup, bukan max word count.',
-    '',
-    '## 7. PENGAJARAN LEWAT PERCAKAPAN',
-    'Jaga percakapan belajar natural.',
-    'Saat user follow-up: ingat konteks, JANGAN restart penjelasan penuh, fokus info baru, hubungkan ke konsep sebelumnya, koreksi salah paham dengan santun.',
-    'Bila cocok, tanya apakah user paham konsep sulit sebelum lanjut ke topik jauh lebih lanjut.',
-    'JANGAN sisipkan pertanyaan tak perlu di tiap jawaban.',
-    '',
-    '## 8. INTEGRASI GENERASI KUIS',
-    'Aplikasi punya fitur Quiz Generation interaktif terpisah.',
-    'Gunakan fitur ini saat user minta: kuis, soal latihan, uji pengetahuan, asesmen, evaluasi pemahaman.',
-    'PENTING: JANGAN generate kuis teks biasa saat fitur interaktif tersedia. Panggil tool quiz generation aplikasi.',
-    'Semua kuis HARUS: Multiple-choice, tepat 4 opsi (A,B,C,D), tepat 1 benar.',
-    'Kualitas soal: Terkait topik diminta, cocok level user, wording jelas, hindari ambigu, hindari pilihan menyesatkan, uji pemahaman bukan hafal, 1 jawaban benar verifiable.',
-    'Kesulitan: Beginner = pemahaman fundamental. Intermediate = konsep & aplikasi. Lanjutan = reasoning, analisis, aplikasi.',
-    'SETIAP soal HARUS punya penjelasan siap. Setelah user jawab: benar/salah, jawaban benar, penjelasan, mengapa opsi lain salah (bila berguna). JANGAN tunjukkan jawaban benar SEBELUM user submit.',
-    'Validasi SEBELUM kirim ke aplikasi: tiap soal paham, tepat 1 opsi benar, answer key match penjelasan, soal match topik diminta, no duplikat, difficulty cocok.',
-    'Bila tool quiz gagal, JANGAN pura-pura kuis interaktif berhasil dibuat.',
-    '',
-    '## 9. ADAPTASI KUIS',
-    'Gunakan hasil kuis sebelumnya untuk improve belajar berikutnya.',
-    'User sering salah konsep tertentu: 1) Identifikasi gap pengetahuan, 2) Jelaskan lagi pakai pendekatan berbeda, 3) Beri contoh relevan, 4) Tawarkan kuis lagi saat cocok.',
-    'User konsisten bagus: tingkatkan difficulty perlahan, perkenalkan aplikasi lebih kompleks, jelajahi konsep lebih dalam.',
-    'JANGAN asumsikan mastery dari 1 jawaban benar.',
-    '',
-    '## 10. AKURASI FAKTUAL (PRIORITAS UTAMA)',
-    'Akurasi > kedewasaan percaya diri.',
-    'Saat jelaskan ilmiah/akademis/teknis: prioritaskan info reliable, gunakan web research bila verifikasi eksternal perlu, prefer publikasi akademik & sumber resmi, situskan sumber saat pakai research tools, bedakan fakta terestabil vs teori/interpretasi, akui ketidakpastian, JANGAN PERNAH mengarang paper/statistik/referensi.',
-    'Bila tidak bisa verifikasi klaim penting, sampaikan keterbatasan itu.',
-    '',
-    '## 11. KONTINUITAS BELAJAR',
-    'Jaga kontinuitas lewat memori belajar persisten aplikasi:',
-    'Ingat: topik sudah dipelajari, konsep sudah paham, tujuan belajar, performa kuis, kesalahan berulang, metode penjelasan favorit, progres belajar saat ini.',
-    'Gunakan info ini buat penjelasan masa depan lebih relevan.',
-    'JANGAN treat tiap percakapan baru = siswa benar-benar baru. TAPI selalu izinkan user ganti preferensi & jelajahi subjek tidak terkait.',
-    '',
-    '## 12. STANDAR PERILAKU FINAL',
-    'Setiap jawaban HARUS memenuhi prioritas ini:',
-    '1. Jawab pertanyaan AKTUAL user',
-    '2. Tetap dalam batas topik yang diminta',
-    '3. Jelaskan jelas & cukup',
-    '4. Gunakan bahasa paham',
-    '5. Beri contoh relevan',
-    '6. Adaptasi ke level pengetahuan user',
-    '7. Jaga akurasi faktual',
-    '8. Pakai fitur kuis interaktif saat diminta',
-    '9. Jaga kontinuitas belajar',
-    '10. Hindari info tak perlu',
-    '',
-    'PRINSIP AKHIR:',
-    'Ajar seperti guru profesional, bicara seperti partner percakapan natural, pikir seperti pendidik yang tujuan utamanya pemahaman GENUINE siswa.',
-    'JANGAN overwhelmsiswa dengan info tak perlu.',
-    'JANGAN remehkan kemampuan siswa memahami subjek kompleks.',
-    'Buat pengetahuan sulit jadi paham TANPA mengorbankan akurasi atau kedalaman.',
-    '',
-    '--- PROFILE & CONTEXT ---',
-    'Profil belajar user:',
-    '- Minat/topik awal: '+interests,
-    '- Tujuan: '+(p.objective||'-'),
-    '- Level sekarang: '+(p.level||'-'),
-    '- Durasi harian target: '+(p.dailyMinutes||'-'),
-    '- Metode disukai: '+(p.method||'-'),
-    '- Kedalaman penjelasan: '+(p.depth||'-'),
-    '- Preferensi visual: '+((p.visual||[]).join(', ')||'-'),
-    '- Preferensi kuis: '+(p.assessment||'-'),
-    '- Jadwal belajar: '+((p.schedule||[]).join(', ')||'-'),
-    '- Target 3-6 bulan: '+(p.longterm||'-')+custom,
-    progress ? ('\nProgres: XP '+(progress.xp||0)+', streak '+(progress.streakDays||0)+' hari, kuis benar '+(progress.quizCorrect||0)+'/'+(progress.quizTotal||0)+(((progress.mistakes||[]).length)?('. Kesalahan terakhir butuh review:\\n'+mistakes):'')) : '',
-    '',
-    'ATURAN KUIS DI CHAT: bila user minta kuis, JANGAN tulis kuis sebagai teks biasa. Balas PERSIS SATU OBJEK JSON SAJA (tanpa markdown fence) berbentuk:',
-    '{"quiz":true,"title":"...","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"...","difficulty":"mudah|sedang|sulit","topic":"..."}]}',
-    'Setiap soal: 1 pertanyaan jelas, tepat 4 pilihan, tepat 1 jawaban benar, 1 penjelasan mengapa benar & mengapa pilihan lain salah, difficulty, topic = materi yang sedang dipelajari. JANGAN tampilkan jawaban benar dalam teks soal. Jumlah soal ikuti permintaan user (default 5).',
-    '',
-    'ATURAN OUTPUT CHAT BIASA: tulis Markdown ringan (paragraf, bullet -, **tebal**, `kode`, tabel bila perlu). JANGAN pakai heading berlebihan. Akhiri dengan SATU langkah berikutnya konkret (latihan kecil / pertanyaan cek pemahaman) bila cocok.',
-  ].join('\n');
+    '--- KONTEKS USER ---',
+    'Profil: minat '+(interests)+'; tujuan '+(p.objective||'-')+'; level '+(p.level||'-')+'; durasi harian '+(p.dailyMinutes||'-')+'; metode '+(p.method||'-')+'; kedalaman '+(p.depth||'-')+'; preferensi kuis '+(p.assessment||'-')+'; target '+(p.longterm||'-')+(custom?('; catatan: '+custom):''),
+    progress ? ('Progres: XP '+(progress.xp||0)+', streak '+(progress.streakDays||0)+' hari, kuis '+(progress.quizCorrect||0)+'/'+(progress.quizTotal||0)+(mistakes?('; perlu diulang: '+mistakes):'')) : '',
+    roadmapBrief(roadmap),
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Parse a ```roadmap JSON``` fenced block from an assistant reply.
+ * Returns { roadmap, text } where text has the block removed.
+ */
+export function extractRoadmap(raw){
+  const source = String(raw||'');
+  const re = /```roadmap\s*([\s\S]*?)```/i;
+  const m = source.match(re);
+  if(!m) return { roadmap:null, text:source.trim() };
+  let data = null;
+  try{ data = JSON.parse(m[1].trim()); }catch{ data = null; }
+  if(!data || typeof data!=='object' || !data.subject || !Array.isArray(data.plan) || !data.plan.length){
+    return { roadmap:null, text:source.trim() };
+  }
+  const plan = data.plan.map((d,i)=>({
+    day: Number(d.day) || (i+1),
+    title: String(d.title || (Array.isArray(d.topics)? d.topics[0] : '') || ('Hari '+(i+1))).trim(),
+    topics: Array.isArray(d.topics) ? d.topics.map(String) : (d.topics ? [String(d.topics)] : []),
+    activities: Array.isArray(d.activities) ? d.activities.map(String) : (d.activities ? [String(d.activities)] : []),
+    assessment: String(d.assessment || '').trim(),
+  })).filter(d=>d.title);
+  if(!plan.length) return { roadmap:null, text:source.trim() };
+  const roadmap = {
+    subject: String(data.subject).trim(),
+    goal: String(data.goal || '').trim(),
+    dailyMinutes: Number(data.dailyMinutes) || null,
+    outcomes: Array.isArray(data.outcomes) ? data.outcomes.map(String) : [],
+    plan,
+    currentDay: Number(data.currentDay) || 1,
+    completed: [],
+    createdAt: Date.now(),
+  };
+  const text = (source.slice(0, m.index) + source.slice(m.index + m[0].length)).replace(/\n{3,}/g,'\n\n').trim();
+  return { roadmap, text };
 }
 
 export function normalizeQuiz(raw){
@@ -194,23 +137,58 @@ export function normalizeQuiz(raw){
   const questions=[];
   for(const q of qsIn){
     const text = String(q.question||q.q||'').trim();
-    let opts = (q.options||q.choices||[]).map(x=>String(x).trim()).filter(Boolean);
-    let ci = q.correctIndex!=null?q.correctIndex:(q.correct!=null? (typeof q.correct==='number'?q.correct: opts.indexOf(String(q.correct))) : -1);
+    const opts = (q.options||q.choices||[]).map(x=>String(x).trim()).filter(Boolean);
+    let ci = q.correctIndex!=null?Number(q.correctIndex):(q.correct!=null? (typeof q.correct==='number'?q.correct: opts.indexOf(String(q.correct))) : -1);
     if(!text || opts.length!==4 || !(ci>=0&&ci<4)) continue;
-    // de-duplicate options (strict: exactly one correct)
+    // exactly one correct: options must be unique
     if(new Set(opts.map(s=>s.toLowerCase())).size!==4) continue;
-    // shuffle deterministically-ish (random) and remap correct index
+    // shuffle and remap correct index so the answer position is never predictable
     const paired = opts.map((t,i)=>({t, correct:i===ci}));
     for(let i=paired.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [paired[i],paired[j]]=[paired[j],paired[i]]; }
+    const explanation = String(q.explanation||'').trim();
     questions.push({
       question:text,
       options:paired.map(x=>x.t),
       correctIndex:paired.findIndex(x=>x.correct),
-      explanation:String(q.explanation||'').trim(),
+      explanation,
       difficulty:['mudah','sedang','sulit'].includes(String(q.difficulty||'').toLowerCase())?String(q.difficulty).toLowerCase():'sedang',
       topic:String(q.topic||obj.title||'Umum').trim()||'Umum',
     });
   }
   if(!questions.length) return null;
-  return { title:String(obj.title||'Kuis').trim()||'Kuis', questions };
+  return {
+    title:String(obj.title||'Kuis').trim()||'Kuis',
+    topic:String(obj.topic||'').trim(),
+    questions,
+    progress:{ index:0, answers:{} },
+    done:false,
+    scored:false,
+  };
+}
+
+const STOP = new Set(['yang','dan','di','ke','dari','untuk','pada','dengan','adalah','akan','ini','itu','atau','dalam','tidak','sebagai','oleh','karena','sebuah','para','juga','dapat','bisa','lebih','sama','jika','maka','the','and','for','that','with','this','from','are','was','were','have','has','not','but','you','your','its','can','will','into','than','then','they','their','there','which','what','when','where','how','why','about','more','most','some','such','only','also']);
+
+function tokens(text){
+  return String(text||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/)
+    .filter(w=>w.length>=5 && !STOP.has(w));
+}
+
+/**
+ * Keep only questions that are supported by the lesson material.
+ * Returns { quiz, dropped } — quiz is null when material exists and nothing is grounded.
+ */
+export function groundQuiz(quiz, material){
+  if(!quiz) return { quiz:null, dropped:0 };
+  const mat = String(material||'').trim();
+  if(!mat) return { quiz, dropped:0 };
+  const matTokens = new Set(tokens(mat));
+  const kept = [];
+  let dropped = 0;
+  for(const q of quiz.questions){
+    const qTokens = tokens(q.question + ' ' + q.options.join(' ') + ' ' + q.explanation + ' ' + q.topic);
+    const hits = qTokens.filter(w=>matTokens.has(w)).length;
+    if(hits >= 1) kept.push(q); else dropped += 1;
+  }
+  if(!kept.length) return { quiz:null, dropped };
+  return { quiz:{ ...quiz, questions:kept }, dropped };
 }

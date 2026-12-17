@@ -330,6 +330,116 @@ export async function chatCompletion(p, messages, opts={}){
   return text;
 }
 
+/**
+ * Streaming completion over fetch + SSE. Works for OpenAI-compatible, Anthropic
+ * and Gemini. If the WebView blocks the direct request (CORS/offline), the
+ * caller should fall back to chatCompletion() through the Tauri bridge.
+ * onDelta receives incremental text; returns the full accumulated text.
+ */
+export async function chatCompletionStream(p, messages, opts={}, onDelta){
+  if(!p) throw new Error('Belum ada provider aktif.');
+  const base=(p.baseUrl||'').replace(/\/+$/,'');
+  const model=p.model;
+  if(!model) throw new Error('Model belum dipilih untuk '+providerDisplayName(p)+'.');
+  const sys = opts.system || '';
+  const msgs = sys ? [{role:'system',content:sys}, ...messages] : messages;
+  let url, headers=authHeaders(p), body;
+
+  if(p.type==='anthropic'){
+    const root = base.replace(/\/v1(?:\/messages|\/models)?$/,'') || base;
+    const system = msgs.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
+    const anthMsgs = msgs.filter(m=>m.role!=='system').map(m=>({role:m.role==='assistant'?'assistant':'user', content:String(m.content||'')}));
+    body={ model, max_tokens: opts.maxTokens||1500, temperature: opts.temperature??0.7, messages: anthMsgs, stream:true };
+    if(system) body.system=system;
+    url = root + '/v1/messages';
+  }else if(p.type==='gemini'){
+    const key=encodeURIComponent(p.apiKey||'');
+    const systemText = msgs.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
+    const contents = msgs.filter(m=>m.role!=='system').map(m=>({ role:m.role==='assistant'?'model':'user', parts:[{text:String(m.content||'')}]}));
+    body={ contents, generationConfig:{ temperature: opts.temperature??0.7, maxOutputTokens: opts.maxTokens||1500 } };
+    if(systemText) body.systemInstruction={parts:[{text:systemText}]};
+    url = base + '/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' + key;
+    headers = { 'Content-Type':'application/json' };
+  }else{
+    const root = base.replace(/\/chat\/completions$/,'');
+    body={ model, messages: msgs.map(m=>({role:m.role, content:String(m.content||'')})), temperature: opts.temperature??0.7, max_tokens: opts.maxTokens||1500, stream:true };
+    url = root + '/chat/completions';
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), opts.timeoutMs||120000);
+  let response;
+  try{
+    response = await fetch(url, { method:'POST', headers, body:JSON.stringify(body), signal:ctrl.signal });
+  }catch(e){
+    clearTimeout(timer);
+    throw new Error('STREAM_FETCH_FAILED: '+(e?.message||e));
+  }
+  if(!response.ok){
+    const text = await response.text().catch(()=> '');
+    clearTimeout(timer);
+    const data = parseResponseBody(text);
+    const msg = responseErrorMessage(data, text) || ('HTTP '+response.status);
+    const err = new Error(typeof msg==='string'?msg:JSON.stringify(msg));
+    err.status=response.status; throw err;
+  }
+  if(!response.body){
+    clearTimeout(timer);
+    const text = await response.text();
+    const data = parseResponseBody(text);
+    const full = extractChatText(data);
+    if(full && onDelta) onDelta(full);
+    return full;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer=''; let acc=''; let raw='';
+  const emit = (payload) => {
+    let delta='';
+    if(p.type==='anthropic'){
+      if(payload.type==='content_block_delta') delta = payload.delta?.text || '';
+    }else if(p.type==='gemini'){
+      const parts = payload.candidates?.[0]?.content?.parts || [];
+      delta = parts.map(x=>x?.text||'').join('');
+    }else{
+      delta = textFromContent(payload.choices?.[0]?.delta?.content);
+    }
+    if(delta){ acc += delta; if(onDelta) onDelta(delta); }
+  };
+  try{
+    while(true){
+      const { value, done } = await reader.read();
+      if(done) break;
+      const chunk = decoder.decode(value, { stream:true });
+      raw += chunk;
+      buffer += chunk;
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for(const line of lines){
+        const t = line.trim();
+        if(!t || t.startsWith(':') || /^event:/.test(t)) continue;
+        const payloadText = t.replace(/^data:\s*/,'');
+        if(!payloadText || payloadText === '[DONE]') continue;
+        if(payloadText !== t || /^event:/.test(line) === false){
+          // only parse data: lines (or plain JSON lines)
+        }
+        try{ emit(JSON.parse(payloadText)); }catch(e){ /* partial json line, skip */ }
+      }
+    }
+  }finally{
+    clearTimeout(timer);
+  }
+  if(!acc.trim()){
+    // Server may have replied with a plain JSON body instead of SSE.
+    const data = parseResponseBody(raw);
+    const full = extractChatText(data);
+    if(full.trim()){ if(onDelta) onDelta(full); return full; }
+    throw new Error('Respons streaming kosong. Coba lagi atau matikan streaming di Pengaturan.');
+  }
+  return acc;
+}
+
 export async function chatWithRetry(p, messages, opts={}){
   const tries = opts.retries ?? 1;
   let last;
