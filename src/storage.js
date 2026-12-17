@@ -1,8 +1,13 @@
 const STORAGE_KEY = 'north_state_v0624';
 
+export function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const DEFAULT_PROGRESS = {
   studyMinutes: 0,
-  activeDays: [], // ISO date strings YYYY-MM-DD when user actually studied
+  activeDays: [],
   quizCorrect: 0,
   quizTotal: 0,
   topics: [
@@ -22,27 +27,35 @@ export const DEFAULT_PROGRESS = {
 export const DEFAULT_CONVERSATIONS = [
   {
     id: 'conv-welcome-1',
-    title: 'Percakapan baru',
+    title: 'Chat baru',
     topic: 'Artificial Intelligence',
     updatedAt: Date.now(),
     messages: [],
   },
 ];
 
+export const DEFAULT_ACCOUNT = {
+  displayName: '',
+  bio: '',
+  avatarColor: '#1d4ed8',
+  joinedAt: todayISO(),
+};
+
 export const DEFAULT_STATE = {
-  hasOnboarded: false, // Welcome ONLY shows when false (first launch after download)
+  hasOnboarded: false,
   screen: 'welcome', // 'welcome' | 'provider' | 'onboarding' | 'app' | 'settings'
-  activeTab: 'chat', // 'chat' | 'profile' | 'progress' | 'saved'
+  activeTab: 'chat', // 'chat' | 'profile' | 'progress' | 'saved' | 'account'
   sidebarCollapsed: false,
   providerId: 'deepseek',
   apiKeys: {},
-  selectedModels: {}, // per-provider model override
-  reasoningEffort: 'medium', // 'low' | 'medium' | 'high'
+  selectedModels: {},
+  reasoningEffort: 'medium',
   customConfig: {
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
   },
-  tutorMode: 'Bebas',
+  tutorMode: 'free',
+  account: DEFAULT_ACCOUNT,
   profile: {
     topics: ['Artificial Intelligence'],
     level: 'Pemula',
@@ -57,8 +70,8 @@ export const DEFAULT_STATE = {
     quizStyle: 'Pilihan ganda + penjelasan singkat',
   },
   settings: {
-    language: 'id', // 10-language code
-    theme: 'Terang', // 'Terang' | 'Gelap' | 'Sistem'
+    language: 'id',
+    theme: 'Terang',
     background: 'Langit & Awan',
     resumeLastChat: true,
     autoSaveLocal: true,
@@ -77,19 +90,40 @@ export function loadState() {
     const parsed = JSON.parse(raw);
 
     const hasAnyKey =
-      parsed.apiKeys && Object.values(parsed.apiKeys).some((v) => typeof v === 'string' && v.trim().length > 0);
+      parsed.apiKeys &&
+      Object.values(parsed.apiKeys).some((v) => typeof v === 'string' && v.trim().length > 0);
     const onboarded = Boolean(parsed.hasOnboarded || hasAnyKey);
+
+    // Migrate old tutorMode string keys if needed
+    const modeMap = {
+      Bebas: 'free',
+      Sokratik: 'socratic',
+      'Langkah demi Langkah': 'stepByStep',
+      Ringkas: 'concise',
+      Analogi: 'analogy',
+    };
+    const normalizedMode = modeMap[parsed.tutorMode] || parsed.tutorMode || 'free';
+
+    // Upgrade legacy gemini-2.0-flash override to active gemini-2.5-flash
+    const selectedModels = { ...(parsed.selectedModels || {}) };
+    if (selectedModels.gemini === 'gemini-2.0-flash') {
+      selectedModels.gemini = 'gemini-2.5-flash';
+    }
+    if (selectedModels.nvidia === 'meta/llama-3.1-70b-instruct') {
+      selectedModels.nvidia = 'meta/llama-3.3-70b-instruct';
+    }
 
     const merged = {
       ...DEFAULT_STATE,
       ...parsed,
       hasOnboarded: onboarded,
-      // Never get stuck on welcome screen again after initial setup/login/skip!
       screen: onboarded ? 'app' : parsed.screen || 'welcome',
+      tutorMode: normalizedMode,
+      account: { ...DEFAULT_ACCOUNT, ...(parsed.account || {}) },
       profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
       settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
       customConfig: { ...DEFAULT_STATE.customConfig, ...(parsed.customConfig || {}) },
-      selectedModels: { ...(parsed.selectedModels || {}) },
+      selectedModels,
       progress: {
         ...DEFAULT_PROGRESS,
         ...(parsed.progress || {}),
@@ -130,9 +164,4 @@ export function resetState() {
     // ignore
   }
   return DEFAULT_STATE;
-}
-
-export function todayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

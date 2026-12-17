@@ -65,8 +65,8 @@ export default function QuizCard({ quiz, lang = 'id', onComplete, onRestart }) {
         </h2>
         <p className="quiz-summary-text">
           {pct >= 80
-            ? 'Pemahamanmu sudah kuat di topik ini. Lanjut ke konsep berikutnya atau uji dengan soal lebih menantang.'
-            : 'Sudah bagus sebagai pijakan awal. Coba ulangi bagian yang belum tepat supaya makin mantap.'}
+            ? t(lang, 'quizSummaryHigh')
+            : t(lang, 'quizSummaryLow')}
         </p>
 
         <div className="quiz-actions-row">

@@ -28,9 +28,11 @@ import {
   Download,
   RefreshCw,
   X,
+  ShieldCheck,
+  Edit3,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
-import { PROVIDERS, getProvider, callAI } from './providers.js';
+import { PROVIDERS, getProvider, callAI, testProviderConnection } from './providers.js';
 import {
   buildTutorSystemPrompt,
   buildQuizSystemPrompt,
@@ -164,7 +166,14 @@ const ONBOARDING_STEPS = [
   },
 ];
 
-const TUTOR_MODES = ['Bebas', 'Sokratik', 'Langkah demi Langkah', 'Ringkas', 'Analogi'];
+const TUTOR_MODES = [
+  { id: 'free', key: 'modeFree' },
+  { id: 'socratic', key: 'modeSocratic' },
+  { id: 'stepByStep', key: 'modeStepByStep' },
+  { id: 'concise', key: 'modeConcise' },
+  { id: 'analogy', key: 'modeAnalogy' },
+];
+const AVATAR_COLORS = ['#1d4ed8', '#0f766e', '#7c3aed', '#be185d', '#b45309', '#0f172a'];
 
 const FALLBACK_QUIZZES = {
   Fotosintesis: {
@@ -222,12 +231,14 @@ const FALLBACK_QUIZZES = {
   },
 };
 
-function formatMinutes(totalMin) {
+function formatMinutes(totalMin, lang = 'id') {
   const safe = Math.max(0, Math.floor(totalMin || 0));
   const h = Math.floor(safe / 60);
   const m = safe % 60;
-  if (h <= 0) return `${m} mnt`;
-  return `${h} jam ${m} mnt`;
+  const hUnit = t(lang, 'hourUnit');
+  const mUnit = t(lang, 'minUnit');
+  if (h <= 0) return `${m} ${mUnit}`;
+  return `${h} ${hUnit} ${m} ${mUnit}`;
 }
 
 function isMacOS() {
@@ -249,7 +260,14 @@ export default function App() {
   const [chatError, setChatError] = useState('');
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
-  const [progressRange, setProgressRange] = useState('7 Hari Terakhir');
+  const [progressRange, setProgressRange] = useState('range7d');
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [connTesting, setConnTesting] = useState(false);
+  const [connStatus, setConnStatus] = useState(null); // { ok, msg } | null
+  const [editingAccount, setEditingAccount] = useState(false);
+  const [acctNameDraft, setAcctNameDraft] = useState('');
+  const [acctBioDraft, setAcctBioDraft] = useState('');
+  const [acctColorDraft, setAcctColorDraft] = useState('#1d4ed8');
   const [selectedTopicName, setSelectedTopicName] = useState(
     () => loadState().progress.topics[0]?.name || 'Artificial Intelligence'
   );
@@ -443,6 +461,25 @@ export default function App() {
       updateState({ screen: 'provider' });
       setWelcomeBtnPhase('idle');
     }, 540);
+  }
+
+  async function handleTestConnection() {
+    if (connTesting) return;
+    setConnTesting(true);
+    setConnStatus(null);
+    try {
+      await testProviderConnection({
+        providerId: state.providerId,
+        apiKey: activeApiKey,
+        customConfig: state.customConfig,
+        modelOverride: activeModel,
+      });
+      setConnStatus({ ok: true, msg: t(lang, 'connSuccess') });
+    } catch (err) {
+      setConnStatus({ ok: false, msg: err?.message || t(lang, 'connFailed') });
+    } finally {
+      setConnTesting(false);
+    }
   }
 
   function handleNewChat(initialTopic = null) {
@@ -775,11 +812,11 @@ export default function App() {
       if (res?.hasUpdate) {
         setUpdateInfo(res);
         setUpdateDismissed(false);
-        setUpdateStatusMsg(`Versi baru v${res.latestVersion} tersedia!`);
-        showToast(`Pembaruan v${res.latestVersion} tersedia`);
+        setUpdateStatusMsg(`${t(lang, 'newVersionAvail')} · v${res.latestVersion}`);
+        showToast(`${t(lang, 'newVersionAvail')} v${res.latestVersion}`);
       } else {
-        setUpdateStatusMsg(`Sudah versi terbaru (v${APP_VERSION})`);
-        showToast(`NORTH sudah versi terbaru (v${APP_VERSION})`);
+        setUpdateStatusMsg(`${t(lang, 'upToDateMsg')} (v${APP_VERSION})`);
+        showToast(`${t(lang, 'upToDateMsg')} (v${APP_VERSION})`);
       }
     } catch (err) {
       setUpdateStatusMsg(err?.message || 'Gagal memeriksa pembaruan');
@@ -817,7 +854,7 @@ export default function App() {
         <div className="update-toast-head">
           <div className="update-toast-title-row">
             <span className="update-toast-dot" />
-            <strong>Pembaruan tersedia · v{updateInfo.latestVersion}</strong>
+            <strong>{t(lang, 'newVersionAvail')} · v{updateInfo.latestVersion}</strong>
           </div>
           <button
             type="button"
@@ -829,7 +866,7 @@ export default function App() {
           </button>
         </div>
         <p className="update-toast-desc">
-          Versi baru NORTH sudah rilis di GitHub (saat ini v{APP_VERSION}). Pasang langsung tanpa instal ulang manual.
+          {t(lang, 'updateBannerDesc')}
         </p>
         <div className="update-toast-actions">
           <button
@@ -839,7 +876,7 @@ export default function App() {
             onClick={handleInstallUpdate}
           >
             <Download size={14} />
-            <span>{updateInstalling ? 'Mengunduh & memasang...' : 'Perbarui Sekarang'}</span>
+            <span>{updateInstalling ? t(lang, 'updatingBtn') : t(lang, 'updateNowBtn')}</span>
           </button>
           <button
             type="button"
@@ -847,7 +884,7 @@ export default function App() {
             disabled={updateInstalling}
             onClick={() => setUpdateDismissed(true)}
           >
-            Nanti
+            {t(lang, 'laterBtn')}
           </button>
         </div>
       </div>
@@ -868,47 +905,18 @@ export default function App() {
      SCREEN 1: LAYERED CINEMATIC WELCOME (ONLY ON FIRST LAUNCH)
      ======================================================================== */
   if (state.screen === 'welcome') {
-    const eyebrowText = 'WELCOME TO THE';
     return (
-      <div className="welcome-scene">
-        {/* Layer 1: Full native 2720x1530 sky + clouds */}
-        <img src="/bg-setup.jpg" alt="" className="welcome-layer-sky" draggable="false" />
-
-        {/* Layer 2A: Exact pixel-faithful frosted NORTH rising from behind clouds */}
+      <div className="welcome-scene welcome-scene-8k">
+        {/* Untouched native 8K (7680x4320) Welcome background with zero quality reduction */}
         <img
-          src="/north-wordmark.png"
-          alt="NORTH"
-          className="welcome-layer-north"
+          src="/welcome-8k.png"
+          alt="Welcome to the NORTH"
+          className="welcome-8k-img"
           draggable="false"
         />
 
-        {/* Layer 2B: Cinematic character-by-character WELCOME TO THE in exact position */}
-        <div className="welcome-eyebrow-wrap">
-          <div className="welcome-eyebrow" aria-label="WELCOME TO THE">
-            {eyebrowText.split('').map((ch, idx) => (
-              <span
-                key={idx}
-                className="welcome-eyebrow-char"
-                style={{ animationDelay: `${0.06 + idx * 0.045}s` }}
-              >
-                {ch === ' ' ? '\u00A0' : ch}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Layer 3: Crisp 2720x1530 foreground cumulus clouds occluding NORTH as it rises */}
-        <img
-          src="/welcome-clouds.png"
-          alt=""
-          className="welcome-layer-clouds"
-          draggable="false"
-        />
-
-        {/* Layer 4: Exact clean tagline + playful minimalist glass Mulai button */}
-        <div className="welcome-cta-stack">
-          <p className="welcome-tagline">{t(lang, 'tagline')}</p>
-
+        {/* Interactive frosted-glass Mulai trigger aligned precisely over the 8K CTA */}
+        <div className="welcome-cta-stack welcome-cta-8k">
           <button
             type="button"
             className={`welcome-start-btn ${
@@ -953,7 +961,7 @@ export default function App() {
                       type="button"
                       style={{ animationDelay: `${(rIdx * 3 + cIdx) * 28}ms` }}
                       className={`provider-pill ${active ? 'active' : ''}`}
-                      onClick={() => updateState({ providerId: pid })}
+                      onClick={() => { setConnStatus(null); updateState({ providerId: pid }); }}
                     >
                       {active && <Check size={14} strokeWidth={2.6} />}
                       <span>{p.name}</span>
@@ -970,7 +978,11 @@ export default function App() {
             <input
               type="password"
               className="provider-pill-input"
-              placeholder={activeProvider.placeholder}
+              placeholder={
+                activeProvider.needsKey
+                  ? `${t(lang, 'pasteApiKey')} ${activeProvider.name}...`
+                  : t(lang, 'optionalLocal')
+              }
               value={activeApiKey}
               onChange={(e) =>
                 updateState((prev) => ({
@@ -1009,10 +1021,25 @@ export default function App() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="provider-continue-btn"
-            onClick={() =>
+          {connStatus && (
+            <div className={`provider-conn-status ${connStatus.ok ? 'ok' : 'err'}`}>
+              {connStatus.msg}
+            </div>
+          )}
+
+          <div className="provider-action-row">
+            <button
+              type="button"
+              className="provider-test-btn"
+              disabled={connTesting}
+              onClick={handleTestConnection}
+            >
+              {connTesting ? t(lang, 'testingConn') : t(lang, 'testConnBtn')}
+            </button>
+            <button
+              type="button"
+              className="provider-continue-btn"
+              onClick={() =>
               updateState((prev) => ({
                 ...prev,
                 hasOnboarded: true,
@@ -1021,7 +1048,8 @@ export default function App() {
             }
           >
             {t(lang, 'continueBtn')}
-          </button>
+            </button>
+          </div>
 
           <button
             type="button"
@@ -1229,17 +1257,34 @@ export default function App() {
 
                 <div className="settings-row">
                   <span>{t(lang, 'interfaceLang')}</span>
-                  <select
-                    className="topic-select"
-                    value={lang}
-                    onChange={(e) => setSetting('language', e.target.value)}
-                  >
-                    {LANGUAGES.map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="dropdown-wrap">
+                    <button
+                      type="button"
+                      className="lang-select-btn"
+                      onClick={() => setLangMenuOpen((o) => !o)}
+                    >
+                      <span>{LANGUAGES.find((l) => l.code === lang)?.label || 'Bahasa Indonesia'}</span>
+                      <ChevronDown size={14} />
+                    </button>
+                    {langMenuOpen && (
+                      <div className="dropdown-menu lang-dropdown-menu">
+                        {LANGUAGES.map((l) => (
+                          <button
+                            key={l.code}
+                            type="button"
+                            className={`dropdown-item ${lang === l.code ? 'active' : ''}`}
+                            onClick={() => {
+                              setSetting('language', l.code);
+                              setLangMenuOpen(false);
+                            }}
+                          >
+                            <span>{l.label}</span>
+                            {lang === l.code && <Check size={14} />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="settings-row">
@@ -1318,13 +1363,13 @@ export default function App() {
                   {activeProvider.name} · <strong>{activeModel}</strong>
                 </p>
                 <div className="settings-row">
-                  <span>Ganti penyedia atau API key</span>
+                  <span>{t(lang, 'changeProviderLabel')}</span>
                   <button
                     type="button"
                     className="btn-dark-solid"
                     onClick={() => updateState({ screen: 'provider' })}
                   >
-                    Buka Penyedia AI
+                    {t(lang, 'openProviderBtn')}
                   </button>
                 </div>
               </>
@@ -1333,7 +1378,7 @@ export default function App() {
             {settingsTab === 'tampilan' && (
               <>
                 <h3 className="settings-panel-title">{t(lang, 'appearance')}</h3>
-                <p className="settings-panel-sub">Latar resolusi penuh 2720×1530.</p>
+                <p className="settings-panel-sub">{t(lang, 'appearanceSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'themeLabel')}</span>
                   <div className="segmented-ctrl">
@@ -1355,7 +1400,7 @@ export default function App() {
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'backgroundLabel')}</span>
-                  <span className="settings-pill-badge">{t(lang, 'skyClouds')} (2720×1530)</span>
+                  <span className="settings-pill-badge">{t(lang, 'skyClouds')}</span>
                 </div>
               </>
             )}
@@ -1365,23 +1410,23 @@ export default function App() {
                 <h3 className="settings-panel-title">{t(lang, 'localData')}</h3>
                 <p className="settings-panel-sub">{t(lang, 'storedLocally')}</p>
                 <div className="settings-row">
-                  <span>Ekspor cadangan JSON</span>
+                  <span>{t(lang, 'exportJsonLabel')}</span>
                   <button type="button" className="btn-white-outline" onClick={handleExportData}>
-                    Unduh JSON
+                    {t(lang, 'downloadJsonBtn')}
                   </button>
                 </div>
                 <div className="settings-row">
-                  <span>Reset seluruh data lokal</span>
+                  <span>{t(lang, 'resetDataLabel')}</span>
                   <button
                     type="button"
                     className="btn-white-outline"
                     style={{ color: '#ef4444', borderColor: 'rgba(239,68,68,0.35)' }}
                     onClick={() => {
                       setState(resetState());
-                      showToast('Data lokal direset');
+                      showToast(t(lang, 'dataResetToast'));
                     }}
                   >
-                    Reset Data
+                    {t(lang, 'resetDataBtn')}
                   </button>
                 </div>
               </>
@@ -1390,17 +1435,15 @@ export default function App() {
             {settingsTab === 'pintasan' && (
               <>
                 <h3 className="settings-panel-title">{t(lang, 'shortcuts')}</h3>
-                <p className="settings-panel-sub">
-                  Aktif penuh di Windows (Ctrl) dan macOS (⌘ Command).
-                </p>
+                <p className="settings-panel-sub">{t(lang, 'shortcutsSub')}</p>
                 {[
-                  ['Chat baru', `${modKey} + N`],
-                  ['Fokus & expand kolom chat', `${modKey} + K`],
-                  ['Lebarkan / sempitkan sidebar', `${modKey} + B`],
-                  ['Buat kuis cepat', `${modKey} + Shift + Q`],
-                  ['Buka / tutup Pengaturan', `${modKey} + ,`],
-                  ['Pindah tab (Chat / Profil / Progres / Saved)', `${modKey} + 1–4`],
-                  ['Tutup popup / kembali', 'Esc'],
+                  [t(lang, 'scNewChat'), `${modKey} + N`],
+                  [t(lang, 'scFocusChat'), `${modKey} + K`],
+                  [t(lang, 'scToggleSidebar'), `${modKey} + B`],
+                  [t(lang, 'scQuickQuiz'), `${modKey} + Shift + Q`],
+                  [t(lang, 'scSettings'), `${modKey} + ,`],
+                  [t(lang, 'scSwitchTab'), `${modKey} + 1–4`],
+                  [t(lang, 'scClose'), 'Esc'],
                 ].map(([label, keys]) => (
                   <div key={label} className="settings-row">
                     <span>{label}</span>
@@ -1413,20 +1456,18 @@ export default function App() {
             {settingsTab === 'tentang' && (
               <>
                 <h3 className="settings-panel-title">{t(lang, 'aboutNorth')}</h3>
-                <p className="settings-panel-sub">
-                  Tutor belajar pribadi untuk Windows x64 & macOS Apple Silicon (M-Series).
-                </p>
+                <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
-                  <span>Versi aplikasi</span>
-                  <span className="settings-pill-badge">v0.6.2.5</span>
+                  <span>{t(lang, 'appVersionLabel')}</span>
+                  <span className="settings-pill-badge">v0.6.2.6</span>
                 </div>
                 <div className="settings-row">
-                  <span>Penyimpanan</span>
-                  <span className="settings-pill-badge">100% Lokal (Tanpa Server)</span>
+                  <span>{t(lang, 'storageLabel')}</span>
+                  <span className="settings-pill-badge">{t(lang, 'localNoServer')}</span>
                 </div>
                 <div className="settings-row">
                   <div>
-                    <div>Pembaruan otomatis (GitHub Releases)</div>
+                    <div>{t(lang, 'autoUpdateLabel')}</div>
                     {updateStatusMsg && (
                       <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
                         {updateStatusMsg}
@@ -1440,11 +1481,11 @@ export default function App() {
                     onClick={handleManualCheckUpdate}
                   >
                     <RefreshCw size={13} className={updateChecking ? 'spin-icon' : ''} />
-                    <span>{updateChecking ? 'Memeriksa...' : 'Cek Pembaruan'}</span>
+                    <span>{updateChecking ? t(lang, 'checkingUpdate') : t(lang, 'checkUpdateBtn')}</span>
                   </button>
                 </div>
                 <div className="settings-row">
-                  <span>Repositori GitHub</span>
+                  <span>{t(lang, 'githubRepoLabel')}</span>
                   <a
                     href={GITHUB_URL}
                     target="_blank"
@@ -1493,6 +1534,8 @@ export default function App() {
   const topbarTitle =
     state.activeTab === 'progress'
       ? t(lang, 'topbarProgress')
+      : state.activeTab === 'account'
+        ? t(lang, 'topbarAccount')
       : state.activeTab === 'profile'
         ? t(lang, 'topbarProfile')
         : state.activeTab === 'saved'
@@ -1527,7 +1570,7 @@ export default function App() {
           <button
             type="button"
             className="icon-btn-ghost"
-            title={`${collapsed ? 'Lebarkan' : 'Sempitkan'} (${modKey}+B)`}
+            title={`${collapsed ? t(lang, 'expandSidebar') : t(lang, 'collapseSidebar')} (${modKey}+B)`}
             onClick={() => updateState({ sidebarCollapsed: !collapsed })}
           >
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
@@ -1620,7 +1663,7 @@ export default function App() {
                     <button
                       type="button"
                       className="conv-del-btn"
-                      title="Hapus"
+                      title={t(lang, 'deleteBtn')}
                       onClick={(e) => handleDeleteConv(e, conv.id)}
                     >
                       <Trash2 size={13} />
@@ -1656,17 +1699,34 @@ export default function App() {
           </button>
 
           <div className="sidebar-account">
-            <div className="account-info">
-              <span className="account-avatar">
-                <User size={15} />
+            <button
+              type="button"
+              className={`account-info-btn ${state.activeTab === 'account' ? 'active' : ''}`}
+              title={t(lang, 'myAccount')}
+              onClick={() => {
+                setEditingAccount(false);
+                updateState({ activeTab: 'account' });
+              }}
+            >
+              <span
+                className="account-avatar"
+                style={{
+                  background: state.account?.avatarColor || '#1d4ed8',
+                  borderColor: 'rgba(255,255,255,0.45)',
+                  color: '#ffffff',
+                }}
+              >
+                {(state.account?.displayName || t(lang, 'defaultDisplayName')).slice(0, 1).toUpperCase()}
               </span>
               {!collapsed && (
-                <div>
-                  <div className="account-name">{t(lang, 'myAccount')}</div>
+                <div style={{ textAlign: 'left', minWidth: 0 }}>
+                  <div className="account-name">
+                    {state.account?.displayName?.trim() || t(lang, 'myAccount')}
+                  </div>
                   <div className="account-sub">{t(lang, 'localMode')}</div>
                 </div>
               )}
-            </div>
+            </button>
             <button
               type="button"
               className="icon-btn-ghost"
@@ -1722,12 +1782,12 @@ export default function App() {
                   onClick={() => setRangeMenuOpen((o) => !o)}
                 >
                   <Calendar size={14} />
-                  <span>{progressRange}</span>
+                  <span>{t(lang, progressRange)}</span>
                   <ChevronDown size={14} />
                 </button>
                 {rangeMenuOpen && (
                   <div className="dropdown-menu">
-                    {['7 Hari Terakhir', '30 Hari Terakhir', 'Semua Waktu'].map((r) => (
+                    {['range7d', 'range30d', 'rangeAll'].map((r) => (
                       <button
                         key={r}
                         type="button"
@@ -1737,7 +1797,7 @@ export default function App() {
                           setRangeMenuOpen(false);
                         }}
                       >
-                        <span>{r}</span>
+                        <span>{t(lang, r)}</span>
                         {progressRange === r && <Check size={14} />}
                       </button>
                     ))}
@@ -1799,16 +1859,16 @@ export default function App() {
                     <div className="dropdown-section-label">{t(lang, 'modeLabel')}</div>
                     {TUTOR_MODES.map((m) => (
                       <button
-                        key={m}
+                        key={m.id}
                         type="button"
-                        className={`dropdown-item ${state.tutorMode === m ? 'active' : ''}`}
+                        className={`dropdown-item ${state.tutorMode === m.id ? 'active' : ''}`}
                         onClick={() => {
-                          updateState({ tutorMode: m });
+                          updateState({ tutorMode: m.id });
                           setModeMenuOpen(false);
                         }}
                       >
-                        <span>{m}</span>
-                        {state.tutorMode === m && <Check size={14} />}
+                        <span>{t(lang, m.key)}</span>
+                        {state.tutorMode === m.id && <Check size={14} />}
                       </button>
                     ))}
                   </div>
@@ -1977,7 +2037,7 @@ export default function App() {
                   type="submit"
                   className="composer-send-btn"
                   disabled={!composerText.trim() || isSending}
-                  aria-label="Kirim"
+                  aria-label={t(lang, 'sendLabel')}
                 >
                   <ArrowRight size={17} />
                 </button>
@@ -1994,7 +2054,7 @@ export default function App() {
                 <div>
                   <h2 className="progress-title">{progressHeading}</h2>
                   <p className="progress-subtitle">
-                    {t(lang, 'progressSummary')} · {progressRange.toLowerCase()}
+                    {t(lang, 'progressSummary')} · {t(lang, progressRange)}
                   </p>
                 </div>
 
@@ -2016,7 +2076,7 @@ export default function App() {
               <div className="stats-grid">
                 <div className="stat-card" style={{ animationDelay: '0.06s' }}>
                   <div className="stat-value">
-                    {formatMinutes(state.progress.studyMinutes)}
+                    {formatMinutes(state.progress.studyMinutes, lang)}
                   </div>
                   <div className="stat-label">{t(lang, 'studyTime')}</div>
                 </div>
@@ -2037,7 +2097,7 @@ export default function App() {
                 {state.progress.topics.map((tItem, idx) => (
                   <div key={tItem.name} className="topic-row">
                     <div className="topic-row-meta">
-                      <strong>{tItem.name}</strong> · {formatMinutes(tItem.minutes)} ·{' '}
+                      <strong>{tItem.name}</strong> · {formatMinutes(tItem.minutes, lang)} ·{' '}
                       {t(lang, 'quizAccuracy')} {tItem.quizAccuracy}%
                     </div>
                     <div className="topic-row-right">
@@ -2075,7 +2135,7 @@ export default function App() {
                 <div>
                   <h2 className="progress-title">{t(lang, 'learningProfile')}</h2>
                   <p className="progress-subtitle">
-                    Preferensi ini dipakai NORTH untuk menyesuaikan penjelasan dan kuis.
+                    {t(lang, 'profileSub')}
                   </p>
                 </div>
                 <button
@@ -2086,29 +2146,200 @@ export default function App() {
                     updateState({ screen: 'onboarding' });
                   }}
                 >
-                  Ubah Onboarding
+                  {t(lang, 'editOnboardingBtn')}
                 </button>
               </div>
 
               <div className="settings-row">
-                <span>Topik fokus</span>
+                <span>{t(lang, 'focusTopicLabel')}</span>
                 <strong>{(state.profile.topics || []).join(', ') || '-'}</strong>
               </div>
               <div className="settings-row">
-                <span>Tingkat saat ini</span>
+                <span>{t(lang, 'currentLevelLabel')}</span>
                 <strong>{state.profile.level}</strong>
               </div>
               <div className="settings-row">
-                <span>Tujuan belajar</span>
+                <span>{t(lang, 'learningGoalLabel')}</span>
                 <strong>{state.profile.goal}</strong>
               </div>
               <div className="settings-row">
-                <span>Gaya penjelasan</span>
+                <span>{t(lang, 'explainStyleLabel')}</span>
                 <strong>{state.profile.style}</strong>
               </div>
               <div className="settings-row">
-                <span>Target harian</span>
+                <span>{t(lang, 'dailyTargetLabel')}</span>
                 <strong>{state.profile.dailyMinutes}</strong>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: MY ACCOUNT (DEDICATED ACCOUNT PROFILE SUMMARY) */}
+        {state.activeTab === 'account' && (
+          <div className="progress-scroll-area">
+            <div className="inner-panel-card account-panel-card anim-card-scale-in">
+              <div className="account-hero">
+                <div className="account-hero-left">
+                  <div
+                    className="account-hero-avatar"
+                    style={{ background: state.account?.avatarColor || '#1d4ed8' }}
+                  >
+                    {(state.account?.displayName?.trim() || t(lang, 'defaultDisplayName'))
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="account-name-row">
+                      <h2 className="progress-title" style={{ margin: 0 }}>
+                        {state.account?.displayName?.trim() || t(lang, 'defaultDisplayName')}
+                      </h2>
+                      <span className="account-local-badge">
+                        <ShieldCheck size={13} />
+                        <span>{t(lang, 'localMode')}</span>
+                      </span>
+                    </div>
+                    <p className="account-bio-text">
+                      {state.account?.bio?.trim() || t(lang, 'defaultBio')}
+                    </p>
+                    <div className="account-joined-meta">
+                      {t(lang, 'joinedSince')}: {state.account?.joinedAt || todayISO()}
+                    </div>
+                  </div>
+                </div>
+
+                {!editingAccount && (
+                  <button
+                    type="button"
+                    className="btn-white-outline"
+                    onClick={() => {
+                      setAcctNameDraft(state.account?.displayName || '');
+                      setAcctBioDraft(state.account?.bio || '');
+                      setAcctColorDraft(state.account?.avatarColor || '#1d4ed8');
+                      setEditingAccount(true);
+                    }}
+                  >
+                    <Edit3 size={14} />
+                    <span>{t(lang, 'editAccountBtn')}</span>
+                  </button>
+                )}
+              </div>
+
+              {editingAccount && (
+                <div className="account-edit-box anim-ai-rise">
+                  <div className="account-field">
+                    <label>{t(lang, 'displayNameLabel')}</label>
+                    <input
+                      type="text"
+                      className="onb-custom-input"
+                      placeholder={t(lang, 'defaultDisplayName')}
+                      value={acctNameDraft}
+                      onChange={(e) => setAcctNameDraft(e.target.value)}
+                    />
+                  </div>
+                  <div className="account-field">
+                    <label>{t(lang, 'bioLabel')}</label>
+                    <input
+                      type="text"
+                      className="onb-custom-input"
+                      placeholder={t(lang, 'defaultBio')}
+                      value={acctBioDraft}
+                      onChange={(e) => setAcctBioDraft(e.target.value)}
+                    />
+                  </div>
+                  <div className="account-field">
+                    <label>{t(lang, 'avatarColorLabel')}</label>
+                    <div className="avatar-swatch-row">
+                      {AVATAR_COLORS.map((col) => (
+                        <button
+                          key={col}
+                          type="button"
+                          className={`avatar-swatch ${acctColorDraft === col ? 'active' : ''}`}
+                          style={{ background: col }}
+                          onClick={() => setAcctColorDraft(col)}
+                          aria-label={col}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="account-edit-actions">
+                    <button
+                      type="button"
+                      className="btn-dark-solid"
+                      onClick={() => {
+                        updateState((prev) => ({
+                          ...prev,
+                          account: {
+                            ...prev.account,
+                            displayName: acctNameDraft.trim(),
+                            bio: acctBioDraft.trim(),
+                            avatarColor: acctColorDraft,
+                          },
+                        }));
+                        setEditingAccount(false);
+                        showToast(t(lang, 'saved'));
+                      }}
+                    >
+                      {t(lang, 'saveAccountBtn')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-white-outline"
+                      onClick={() => setEditingAccount(false)}
+                    >
+                      {t(lang, 'cancelBtn')}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <h3 className="topics-section-title" style={{ marginTop: 22 }}>
+                {t(lang, 'accountTitle')}
+              </h3>
+              <p className="progress-subtitle" style={{ marginBottom: 14 }}>
+                {t(lang, 'accountSub')}
+              </p>
+
+              <div className="account-summary-grid">
+                <div className="stat-card">
+                  <div className="stat-value">{state.conversations.length}</div>
+                  <div className="stat-label">{t(lang, 'statConversations')}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-value">{state.savedMaterials.length}</div>
+                  <div className="stat-label">{t(lang, 'statSaved')}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-value">{state.progress.quizTotal || 0}</div>
+                  <div className="stat-label">{t(lang, 'statQuizzes')}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="stat-value" style={{ fontSize: 18 }}>
+                    {activeProvider.name}
+                  </div>
+                  <div className="stat-label">
+                    {activeApiKey || !activeProvider.needsKey
+                      ? t(lang, 'keyConfigured')
+                      : t(lang, 'keyMissing')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="account-quick-footer">
+                <button
+                  type="button"
+                  className="btn-white-outline"
+                  onClick={() => {
+                    setSettingsTab('umum');
+                    updateState({ screen: 'settings' });
+                  }}
+                >
+                  <Settings size={14} />
+                  <span>{t(lang, 'openSettingsBtn')}</span>
+                </button>
+                <button type="button" className="btn-white-outline" onClick={handleExportData}>
+                  <Database size={14} />
+                  <span>{t(lang, 'downloadJsonBtn')}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2122,13 +2353,12 @@ export default function App() {
                 {t(lang, 'savedMaterials')}
               </h2>
               <p className="progress-subtitle" style={{ marginBottom: 18 }}>
-                Ringkasan dan penjelasan penting yang kamu simpan dari sesi chat.
+                {t(lang, 'savedSub')}
               </p>
 
               {state.savedMaterials.length === 0 ? (
                 <p style={{ fontSize: 14, color: 'var(--ink-2)' }}>
-                  Belum ada materi tersimpan. Klik tombol <strong>{t(lang, 'save')}</strong> di
-                  pojok kanan atas kartu jawaban Tutor AI.
+                  {t(lang, 'savedEmpty')}
                 </p>
               ) : (
                 state.savedMaterials.map((item) => (
@@ -2152,7 +2382,7 @@ export default function App() {
                         }
                       >
                         <Trash2 size={13} />
-                        <span>Hapus</span>
+                        <span>{t(lang, 'deleteBtn')}</span>
                       </button>
                     </div>
                     <MarkdownView content={item.content} />

@@ -26,6 +26,7 @@
    BLACK FROSTED GLASS DARK MODE (TRANSLUCENT DARK GLASS, NOT SOLID BLACK)
    ========================================================================== */
 [data-theme='dark'] {
+  color-scheme: dark;
   --ink: #f8fafc;
   --ink-2: #d2dbe8;
   --ink-muted: #9aa7bc;
@@ -2825,4 +2826,299 @@ textarea {
 .update-later-btn:hover:not(:disabled) {
   background: var(--glass-card-strong);
   color: var(--ink);
+}
+
+/* Fix native <select> dropdown contrast across Windows WebView2 & macOS WKWebView */
+select.topic-select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+[data-theme='dark'] select.topic-select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+/* Custom frosted-glass Language dropdown in Settings */
+.lang-select-btn {
+  height: 38px;
+  min-width: 210px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--input-border);
+  background: var(--glass-inner);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.lang-select-btn:hover {
+  background: var(--glass-card-strong);
+}
+
+.lang-dropdown-menu {
+  min-width: 224px;
+  max-height: 268px;
+  overflow-y: auto;
+}
+
+/* Untouched native 8K Welcome Screen */
+.welcome-scene-8k {
+  padding-bottom: clamp(22px, 4.2vh, 52px);
+}
+
+.welcome-8k-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  animation: taglineFadeLift 0.65s ease-out both;
+}
+
+.welcome-cta-8k {
+  z-index: 4;
+  gap: 0;
+}
+
+/* Provider Connection Test row & status */
+.provider-action-row {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.provider-test-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--input-border);
+  background: var(--glass-inner);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, transform 0.14s ease;
+}
+
+.provider-test-btn:hover:not(:disabled) {
+  background: var(--glass-card-strong);
+  transform: translateY(-1px);
+}
+
+.provider-test-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.provider-action-row .provider-continue-btn {
+  flex: 1;
+}
+
+.provider-conn-status {
+  width: 100%;
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-bottom: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.provider-conn-status.ok {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.36);
+  color: #15803d;
+}
+
+[data-theme='dark'] .provider-conn-status.ok {
+  color: #86efac;
+}
+
+.provider-conn-status.err {
+  background: rgba(239, 68, 68, 0.15);
+  border: 1px solid rgba(239, 68, 68, 0.36);
+  color: #b91c1c;
+}
+
+[data-theme='dark'] .provider-conn-status.err {
+  color: #fca5a5;
+}
+
+/* Clickable Sidebar My Account button */
+.account-info-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 5px 6px;
+  margin: -5px -6px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.account-info-btn:hover {
+  background: var(--divider);
+}
+
+.account-info-btn.active {
+  background: var(--ice-active);
+}
+
+.sidebar.collapsed .account-info-btn {
+  flex: none;
+  padding: 4px;
+  margin: 0;
+  justify-content: center;
+}
+
+.account-avatar {
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Dedicated Account Summary UI */
+.account-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.account-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-hero-avatar {
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+  flex-shrink: 0;
+}
+
+.account-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-local-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--ice-active);
+  color: var(--ink);
+}
+
+.account-bio-text {
+  margin: 5px 0 3px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.account-joined-meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.account-edit-box {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--glass-inner);
+  border: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.account-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.avatar-swatch-row {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+
+.avatar-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.avatar-swatch:hover {
+  transform: scale(1.1);
+}
+
+.avatar-swatch.active {
+  border-color: var(--ink);
+  transform: scale(1.14);
+}
+
+.account-edit-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.account-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.account-quick-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }

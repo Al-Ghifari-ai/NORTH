@@ -8,8 +8,8 @@ import { t } from './i18n.js';
  */
 export default function MountainProgress({ topic, lang = 'id' }) {
   const pct = Math.max(0, Math.min(100, Number(topic?.percent ?? 0)));
-  const baseLabel = topic?.baseLabel || 'Dasar';
-  const midLabel = topic?.midLabel || 'Konsep Fundamental';
+  const baseLabel = topic?.baseLabel || t(lang, 'baseCampWord');
+  const midLabel = topic?.midLabel || t(lang, 'fundamentalFallback');
   const peakLabel = topic?.peak || topic?.name || 'Machine Learning';
 
   // Coordinates calibrated precisely to /mountain-clean.png (aspect 1548x588 -> viewBox 840x320)
@@ -133,7 +133,7 @@ export default function MountainProgress({ topic, lang = 'id' }) {
 
         {/* Non-overlapping labels */}
         <text x={p0.x + 15} y={p0.y + 17} className="m-label" textAnchor="start">
-          {`Base Camp · ${baseLabel}${pct > 0 ? ' ✓' : ''}`}
+          {`${t(lang, 'baseCampWord')} · ${baseLabel}${pct > 0 ? ' ✓' : ''}`}
         </text>
 
         <text x={p1.x + 16} y={p1.y + 18} className="m-label" textAnchor="start">

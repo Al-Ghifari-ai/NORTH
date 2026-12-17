@@ -8,7 +8,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
     models: ['gpt-4o-mini', 'gpt-4o', 'o3-mini', 'gpt-4.1-mini'],
-    placeholder: 'Tempel API key OpenAI...',
     needsKey: true,
   },
   {
@@ -18,7 +17,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-3-5-haiku-latest',
     models: ['claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest'],
-    placeholder: 'Tempel API key Claude...',
     needsKey: true,
   },
   {
@@ -26,9 +24,8 @@ export const PROVIDERS = [
     name: 'Gemini',
     type: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.0-flash',
-    models: ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
-    placeholder: 'Tempel API key Gemini...',
+    defaultModel: 'gemini-2.5-flash',
+    models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash'],
     needsKey: true,
   },
   {
@@ -38,7 +35,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.deepseek.com/v1',
     defaultModel: 'deepseek-chat',
     models: ['deepseek-chat', 'deepseek-reasoner'],
-    placeholder: 'Tempel API key DeepSeek...',
     needsKey: true,
   },
   {
@@ -48,7 +44,6 @@ export const PROVIDERS = [
     baseUrl: 'https://openrouter.ai/api/v1',
     defaultModel: 'openai/gpt-4o-mini',
     models: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku', 'deepseek/deepseek-chat'],
-    placeholder: 'Tempel API key OpenRouter...',
     needsKey: true,
   },
   {
@@ -58,7 +53,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4.1-mini',
     models: ['gpt-4.1-mini', 'o4-mini', 'gpt-4.1'],
-    placeholder: 'Tempel API key Codex / OpenAI...',
     needsKey: true,
   },
   {
@@ -68,7 +62,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.mistral.ai/v1',
     defaultModel: 'mistral-small-latest',
     models: ['mistral-small-latest', 'mistral-large-latest'],
-    placeholder: 'Tempel API key Mistral...',
     needsKey: true,
   },
   {
@@ -76,9 +69,13 @@ export const PROVIDERS = [
     name: 'NVIDIA',
     type: 'openai',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
-    defaultModel: 'meta/llama-3.1-70b-instruct',
-    models: ['meta/llama-3.1-70b-instruct', 'meta/llama-3.1-8b-instruct'],
-    placeholder: 'Tempel API key NVIDIA NIM...',
+    defaultModel: 'meta/llama-3.3-70b-instruct',
+    models: [
+      'meta/llama-3.3-70b-instruct',
+      'meta/llama-3.1-8b-instruct',
+      'deepseek-ai/deepseek-r1',
+      'qwen/qwen2.5-72b-instruct',
+    ],
     needsKey: true,
   },
   {
@@ -88,7 +85,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.moonshot.cn/v1',
     defaultModel: 'moonshot-v1-8k',
     models: ['moonshot-v1-8k', 'moonshot-v1-32k'],
-    placeholder: 'Tempel API key Kimi...',
     needsKey: true,
   },
   {
@@ -98,7 +94,6 @@ export const PROVIDERS = [
     baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
     defaultModel: 'glm-4-flash',
     models: ['glm-4-flash', 'glm-4-plus'],
-    placeholder: 'Tempel API key GLM...',
     needsKey: true,
   },
   {
@@ -108,7 +103,6 @@ export const PROVIDERS = [
     baseUrl: 'http://127.0.0.1:11434/v1',
     defaultModel: 'llama3.2',
     models: ['llama3.2', 'qwen2.5', 'gemma2'],
-    placeholder: 'Opsional (kosongkan untuk Ollama lokal)...',
     needsKey: false,
   },
   {
@@ -118,7 +112,6 @@ export const PROVIDERS = [
     baseUrl: 'http://127.0.0.1:1234/v1',
     defaultModel: 'local-model',
     models: ['local-model'],
-    placeholder: 'Opsional (kosongkan untuk LM Studio lokal)...',
     needsKey: false,
   },
   {
@@ -128,7 +121,6 @@ export const PROVIDERS = [
     baseUrl: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
     models: ['gpt-4o-mini'],
-    placeholder: 'Tempel API key Custom...',
     needsKey: false,
   },
 ];
@@ -137,15 +129,60 @@ export function getProvider(id) {
   return PROVIDERS.find((p) => p.id === id) || PROVIDERS[3];
 }
 
+function getTauriInvoke() {
+  if (typeof window === 'undefined') return null;
+  if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+    return window.__TAURI_INTERNALS__.invoke;
+  }
+  if (window.__TAURI__?.core?.invoke) {
+    return window.__TAURI__.core.invoke;
+  }
+  return null;
+}
+
+function normalizeHeaders(headers = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      out[k.trim().toLowerCase()] = String(v).trim();
+    }
+  }
+  return out;
+}
+
+function extractReadableError(providerName, status, rawBody) {
+  try {
+    const parsed = JSON.parse(rawBody);
+    const msg =
+      parsed?.error?.message ||
+      parsed?.message ||
+      parsed?.detail ||
+      (typeof parsed?.error === 'string' ? parsed.error : '');
+    if (msg) return `${providerName} (${status}): ${msg}`;
+  } catch {
+    // plain text error
+  }
+  const trimmed = String(rawBody || '').trim().slice(0, 220);
+  return `${providerName} (${status}): ${trimmed || 'Request failed'}`;
+}
+
 async function transportRequest({ url, method = 'POST', headers = {}, body, timeoutMs = 60000 }) {
-  if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__) {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke('http_request', {
+  const normHeaders = normalizeHeaders({ 'content-type': 'application/json', ...headers });
+  const serializedBody =
+    body === undefined || body === null
+      ? undefined
+      : typeof body === 'string'
+        ? body
+        : JSON.stringify(body);
+
+  const directInvoke = getTauriInvoke();
+  if (directInvoke) {
+    return await directInvoke('http_request', {
       payload: {
         url,
         method,
-        headers,
-        body: typeof body === 'string' ? body : JSON.stringify(body),
+        headers: normHeaders,
+        body: serializedBody,
         timeoutMs,
       },
     });
@@ -156,8 +193,8 @@ async function transportRequest({ url, method = 'POST', headers = {}, body, time
   try {
     const res = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json', ...headers },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
+      headers: normHeaders,
+      body: serializedBody,
       signal: controller.signal,
     });
     return {
@@ -168,6 +205,43 @@ async function transportRequest({ url, method = 'POST', headers = {}, body, time
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function callGeminiOnce({ baseUrl, model, key, systemPrompt, messages, temperature, maxTokens, effort, timeoutMs }) {
+  const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const isGemini25 = /^gemini-2\.5/i.test(model);
+  const generationConfig = {
+    temperature,
+    maxOutputTokens: Math.max(maxTokens, 2048),
+  };
+  if (isGemini25) {
+    generationConfig.thinkingConfig = {
+      thinkingBudget: effort === 'low' ? 0 : effort === 'high' ? 2048 : 512,
+    };
+  }
+
+  const contents = messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: String(m.content || '') }],
+  }));
+
+  const reqBody = {
+    contents,
+    generationConfig,
+  };
+  if (systemPrompt && systemPrompt.trim()) {
+    reqBody.system_instruction = { parts: [{ text: systemPrompt }] };
+  }
+
+  return transportRequest({
+    url,
+    timeoutMs,
+    headers: {
+      'content-type': 'application/json',
+      'x-goog-api-key': key,
+    },
+    body: reqBody,
+  });
 }
 
 export async function callAI({
@@ -186,7 +260,7 @@ export async function callAI({
   const key = (apiKey || '').trim();
 
   if (provider.needsKey && !key) {
-    throw new Error(`API key ${provider.name} belum diisi. Buka menu Penyedia AI untuk menambahkan key.`);
+    throw new Error(`API key ${provider.name} is missing. Open AI Provider settings to add your key.`);
   }
 
   const baseUrl = (
@@ -201,7 +275,7 @@ export async function callAI({
       ? customConfig?.model || provider.defaultModel
       : provider.defaultModel);
 
-  const effortMaxTokens = effort === 'low' ? 750 : effort === 'high' ? 2600 : 1500;
+  const effortMaxTokens = effort === 'low' ? 900 : effort === 'high' ? 2800 : 1600;
   const resolvedMaxTokens = maxTokens || effortMaxTokens;
 
   // 1. Anthropic Claude
@@ -220,11 +294,11 @@ export async function callAI({
         system: systemPrompt,
         messages: messages.map((m) => ({
           role: m.role === 'assistant' ? 'assistant' : 'user',
-          content: m.content,
+          content: String(m.content || ''),
         })),
       },
     });
-    if (!res.ok) throw new Error(`Claude error (${res.status}): ${res.body.slice(0, 220)}`);
+    if (!res.ok) throw new Error(extractReadableError('Claude', res.status, res.body));
     const data = JSON.parse(res.body);
     const text = (data.content || [])
       .filter((b) => b.type === 'text')
@@ -233,53 +307,69 @@ export async function callAI({
     return stripReasoningAndSlop(text);
   }
 
-  // 2. Google Gemini
+  // 2. Google Gemini (with automatic fallback to gemini-2.5-flash if a legacy model 404s)
   if (provider.type === 'gemini') {
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await transportRequest({
-      url,
+    let res = await callGeminiOnce({
+      baseUrl,
+      model,
+      key,
+      systemPrompt,
+      messages,
+      temperature,
+      maxTokens: resolvedMaxTokens,
+      effort,
       timeoutMs,
-      headers: { 'content-type': 'application/json' },
-      body: {
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: messages.map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        })),
-        generationConfig: { temperature, maxOutputTokens: resolvedMaxTokens },
-      },
     });
-    if (!res.ok) throw new Error(`Gemini error (${res.status}): ${res.body.slice(0, 220)}`);
+
+    if (!res.ok && res.status === 404 && model !== 'gemini-2.5-flash') {
+      res = await callGeminiOnce({
+        baseUrl,
+        model: 'gemini-2.5-flash',
+        key,
+        systemPrompt,
+        messages,
+        temperature,
+        maxTokens: resolvedMaxTokens,
+        effort,
+        timeoutMs,
+      });
+    }
+
+    if (!res.ok) throw new Error(extractReadableError('Gemini', res.status, res.body));
     const data = JSON.parse(res.body);
     const parts = data.candidates?.[0]?.content?.parts || [];
     const text = parts
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('\n');
+    if (!text.trim()) {
+      const reason = data.candidates?.[0]?.finishReason || 'EMPTY_RESPONSE';
+      throw new Error(`Gemini returned no text (${reason}).`);
+    }
     return stripReasoningAndSlop(text);
   }
 
-  // 3. OpenAI-compatible
-  const headers = { 'Content-Type': 'application/json' };
-  if (key) headers.Authorization = `Bearer ${key}`;
+  // 3. OpenAI-compatible (OpenAI, DeepSeek, NVIDIA NIM, OpenRouter, Mistral, Kimi, GLM, Ollama, LM Studio, Custom)
+  const headers = { 'content-type': 'application/json' };
+  if (key) headers.authorization = `Bearer ${key}`;
   if (provider.id === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://github.com/Al-Ghifari-ai/NORTH';
-    headers['X-Title'] = 'NORTH';
+    headers['http-referer'] = 'https://github.com/Al-Ghifari-ai/NORTH';
+    headers['x-title'] = 'NORTH';
   }
 
-  const isReasoningModel = /^(o1|o3|o4|deepseek-reasoner)/i.test(model);
+  const isOpenAIReasoning = /^(o1|o3|o4)/i.test(model);
   const reqBody = {
     model,
     messages: [
       { role: 'system', content: systemPrompt },
       ...messages.map((m) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: m.content,
+        content: String(m.content || ''),
       })),
     ],
   };
 
-  if (isReasoningModel) {
+  if (isOpenAIReasoning) {
     reqBody.reasoning_effort = effort;
     reqBody.max_completion_tokens = resolvedMaxTokens;
   } else {
@@ -295,10 +385,34 @@ export async function callAI({
   });
 
   if (!res.ok) {
-    throw new Error(`${provider.name} error (${res.status}): ${res.body.slice(0, 220)}`);
+    throw new Error(extractReadableError(provider.name, res.status, res.body));
   }
 
   const data = JSON.parse(res.body);
-  const raw = data.choices?.[0]?.message?.content || '';
+  const msgObj = data.choices?.[0]?.message || {};
+  let raw = '';
+  if (typeof msgObj.content === 'string') {
+    raw = msgObj.content;
+  } else if (Array.isArray(msgObj.content)) {
+    raw = msgObj.content
+      .map((part) => (typeof part === 'string' ? part : part?.text || ''))
+      .join('\n');
+  }
   return stripReasoningAndSlop(raw);
+}
+
+export async function testProviderConnection({ providerId, apiKey, customConfig, modelOverride }) {
+  const reply = await callAI({
+    providerId,
+    apiKey,
+    customConfig,
+    modelOverride,
+    effort: 'low',
+    maxTokens: 24,
+    timeoutMs: 20000,
+    systemPrompt: 'Reply with OK.',
+    messages: [{ role: 'user', content: 'Ping' }],
+    temperature: 0,
+  });
+  return Boolean(reply && reply.trim().length > 0);
 }

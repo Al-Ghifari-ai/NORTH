@@ -97,9 +97,10 @@ async fn http_request(payload: HttpRequestPayload) -> Result<HttpResponsePayload
     let mut header_map = HeaderMap::new();
     if let Some(headers) = payload.headers {
         for (k, v) in headers {
+            let lower_key = k.trim().to_ascii_lowercase();
             if let (Ok(name), Ok(val)) = (
-                HeaderName::from_bytes(k.as_bytes()),
-                HeaderValue::from_str(&v),
+                HeaderName::from_bytes(lower_key.as_bytes()),
+                HeaderValue::from_str(v.trim()),
             ) {
                 header_map.insert(name, val);
             }
@@ -142,7 +143,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
 
     let res = client
         .get(GITHUB_RELEASES_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.5")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.6")
         .header(ACCEPT, "application/vnd.github+json")
         .send()
         .await
@@ -218,7 +219,7 @@ async fn download_and_install_update(
 
     let res = client
         .get(&download_url)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.5")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.6")
         .send()
         .await
         .map_err(|e| format!("Gagal mengunduh pembaruan: {e}"))?;
