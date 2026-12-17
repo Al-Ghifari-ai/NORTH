@@ -15,20 +15,10 @@ jobs:
           targets: aarch64-apple-darwin
       - name: Install Rust target
         run: rustup target add aarch64-apple-darwin
-      - name: Generate icon.icns from PNG
+      - name: Generate icon.icns using png2icons
         run: |
-          mkdir -p src-tauri/icons.iconset
-          sips -z 16 16 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_16x16.png
-          sips -z 32 32 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_16x16@2x.png
-          sips -z 32 32 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_32x32.png
-          sips -z 64 64 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_32x32@2x.png
-          sips -z 128 128 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_128x128.png
-          sips -z 256 256 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_128x128@2x.png
-          sips -z 256 256 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_256x256.png
-          sips -z 512 512 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_256x256@2x.png
-          sips -z 512 512 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_512x512.png
-          sips -z 1024 1024 src-tauri/icons/128x128.png --out src-tauri/icons.iconset/icon_512x512@2x.png
-          iconutil -c icns src-tauri/icons.iconset -o src-tauri/icons/icon.icns
+          npm install -g png2icons
+          png2icons src-tauri/icons/128x128.png src-tauri/icons/icon.icns
       - run: npm install
       - run: npm run tauri build -- --target aarch64-apple-darwin
       - uses: actions/upload-artifact@v4
