@@ -37,18 +37,6 @@
   <br><em>Layar sambutan dengan animasi masuk halus, latar langit-awan tajam, tombol kaca "Mulai"</em>
 </p>
 
-### Penyedia AI (Provider Selection)
-<p align="center">
-  <img src="docs/screenshots/provider.jpg" alt="Provider Selection" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>13 penyedia AI dalam panel kaca kompak — input pill, tombol Lanjut & Lewati</em>
-</p>
-
-### Onboarding (11 Langkah)
-<p align="center">
-  <img src="docs/screenshots/onboarding.jpg" alt="Onboarding" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Pemilihan topik belajar + topik kustom, estimasi waktu, level, tujuan</em>
-</p>
-
 ### Chat & Tutor AI
 <p align="center">
   <img src="docs/screenshots/chat-wide.jpg" alt="Chat Wide Sidebar" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
@@ -72,19 +60,12 @@
   <br><em>Vektor SVG tajam, garis Base Camp → Puncak mulus, label "Kamu di sini" selalu terbaca, statistik harian</em>
 </p>
 
-### Profil Belajar
-<p align="center">
-  <img src="docs/screenshots/profile.jpg" alt="Learning Profile" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Ringkasan topik, durasi, streak, akurasi kuis, roadmap aktif</em>
-</p>
 
 ### Pengaturan (2 Kolom Lengkap)
 <p align="center">
   <img src="docs/screenshots/settings.jpg" alt="Settings" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
   <br><em>Umum, Penyedia AI, Tampilan, Data Lokal (backup/restore JSON), Pintasan, Tentang NORTH</em>
 </p>
-
-> Semua screenshot ada di [`docs/screenshots/`](docs/screenshots/) — tambahkan gambar Anda sendiri ke folder tersebut.
 
 ---
 
