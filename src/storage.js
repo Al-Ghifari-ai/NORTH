@@ -1,99 +1,185 @@
-// Local-first storage (localStorage MVP). SQLite migration path documented in README.
-// Keys are device-local. Export/import = full JSON backup.
+const STORAGE_KEY = 'north_state_v0623';
 
-const K = {
-  providers:'north.providers.v2',
-  activeProviderId:'north.activeProviderId.v2',
-  profile:'north.profile.v2',
-  conversations:'north.conversations.v2',
-  activeConvId:'north.activeConvId.v2',
-  progress:'north.progress.v2',
-  settings:'north.settings.v2',
-  roadmaps:'north.roadmaps.v2',
+export const DEFAULT_CONVERSATIONS = [
+  {
+    id: 'conv-ai-1',
+    title: 'Ajari saya Artificial Intelligence',
+    topic: 'Artificial Intelligence',
+    updatedAt: Date.now() - 1000 * 60 * 18,
+    messages: [
+      {
+        id: 'm1',
+        role: 'user',
+        content: 'Ajari saya Artificial Intelligence dari dasar, bertahap dengan contoh.',
+        timestamp: Date.now() - 1000 * 60 * 20,
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        modelLabel: 'bebas',
+        content: `AI = sistem komputer meniru kecerdasan manusia.
+Dua kategori: narrow (tugas spesifik) dan general (seperti manusia).
+Contoh narrow: deteksi spam email, rekomendasi film.
+General: belum ada.
+
+**Konsep fundamental:**
+- **Data** = bahan belajar (teks, gambar, angka).
+- **Model** = representasi matematis pola data.
+- **Training** = proses menyesuaikan parameter model pakai data labeled/unlabeled.
+- **Inference** = model memprediksi data baru.
+
+**Analogi: anak belajar buah.**
+1. Tunjukkan banyak foto apel & jeruk + label → **supervised learning**.
+2. Beri foto buah tanpa label, biarkan anak kelompokkan sendiri → **unsupervised learning**.
+3. Anak coba makan buah, dapat reward/penalty → **reinforcement learning**.`,
+        nextStep: 'jelaskan perbedaan supervised vs unsupervised learning dalam 2 kalimat.',
+        timestamp: Date.now() - 1000 * 60 * 19,
+      },
+    ],
+  },
+  {
+    id: 'conv-ai-2',
+    title: 'Latihan Precision vs Recall',
+    topic: 'Artificial Intelligence',
+    updatedAt: Date.now() - 1000 * 60 * 60 * 5,
+    messages: [
+      {
+        id: 'm3',
+        role: 'user',
+        content: 'Apa bedanya Precision dan Recall dalam evaluasi model AI?',
+        timestamp: Date.now() - 1000 * 60 * 60 * 5,
+      },
+      {
+        id: 'm4',
+        role: 'assistant',
+        modelLabel: 'bebas',
+        content: `**Precision** menjawab: dari semua yang ditebak positif oleh model, berapa persen yang benar-benar positif?
+**Recall** menjawab: dari semua kasus positif yang sebenarnya ada, berapa persen yang berhasil ditangkap model?
+
+**Kapan pilih yang mana:**
+- Prioritaskan **Precision** saat salah tuduh itu mahal — misalnya filter spam (jangan sampai email penting masuk spam).
+- Prioritaskan **Recall** saat terlewat itu berbahaya — misalnya deteksi penyakit atau penipuan transaksi.`,
+        nextStep: 'coba tentukan metrik mana yang lebih penting untuk sistem deteksi kebakaran: Precision atau Recall?',
+        timestamp: Date.now() - 1000 * 60 * 60 * 5 + 3000,
+      },
+    ],
+  },
+];
+
+export const DEFAULT_PROGRESS = {
+  studyMinutes: 400, // 6 jam 40 mnt
+  streakDays: 5,
+  totalWindowDays: 7,
+  quizCorrect: 14,
+  quizTotal: 18, // 78%
+  topics: [
+    {
+      name: 'Artificial Intelligence',
+      peak: 'Machine Learning',
+      baseLabel: 'Dasar AI',
+      midLabel: 'Konsep Fundamental',
+      percent: 68,
+      minutes: 150,
+      quizAccuracy: 74,
+    },
+    {
+      name: 'Biologi',
+      peak: 'Genetika Molekuler',
+      baseLabel: 'Dasar Sel',
+      midLabel: 'Metabolisme & Fotosintesis',
+      percent: 82,
+      minutes: 190,
+      quizAccuracy: 82,
+    },
+    {
+      name: 'Programming',
+      peak: 'Arsitektur Sistem',
+      baseLabel: 'Logika Dasar',
+      midLabel: 'Struktur Data',
+      percent: 45,
+      minutes: 60,
+      quizAccuracy: 76,
+    },
+  ],
 };
 
-// NORTH rename dari Ridge: pindahkan data lama satu kali, jangan hapus legacy
-// (backup supaya pengguna tetap bisa pulih dari key lama bila perlu).
-const LEGACY = {
-  providers:'ridge.providers.v2',
-  activeProviderId:'ridge.activeProviderId.v2',
-  profile:'ridge.profile.v2',
-  conversations:'ridge.conversations.v2',
-  activeConvId:'ridge.activeConvId.v2',
-  progress:'ridge.progress.v2',
-  settings:'ridge.settings.v2',
-  roadmaps:'ridge.roadmaps.v2',
-};
-function migrateLegacy(){
-  try{
-    Object.entries(K).forEach(([name,key])=>{
-      if(localStorage.getItem(key)==null){
-        const old=localStorage.getItem(LEGACY[name]);
-        if(old!=null) localStorage.setItem(key, old);
-      }
-    });
-  }catch(e){ console.warn('migrasi storage NORTH gagal sebagian', e) }
-}
-migrateLegacy();
-
-function read(key, fallback){
-  try{ const v=localStorage.getItem(key); return v==null?structuredCloneSafe(fallback):JSON.parse(v); }catch{ return structuredCloneSafe(fallback) }
-}
-function write(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)) }catch(e){ console.warn('storage full?', e) } }
-function structuredCloneSafe(v){ try{ return JSON.parse(JSON.stringify(v)) }catch{ return v } }
-
-export const store = {
-  getProviders(){ return read(K.providers, []) },
-  setProviders(v){ write(K.providers, v) },
-  getActiveProviderId(){ return read(K.activeProviderId, null) },
-  setActiveProviderId(v){ write(K.activeProviderId, v) },
-  getActiveProvider(){
-    const ps=this.getProviders(); const id=this.getActiveProviderId();
-    return ps.find(p=>p.id===id) || ps[0] || null;
+export const DEFAULT_STATE = {
+  screen: 'welcome', // 'welcome' | 'provider' | 'onboarding' | 'app' | 'settings'
+  activeTab: 'chat', // 'chat' | 'profile' | 'progress' | 'saved'
+  sidebarCollapsed: false,
+  providerId: 'deepseek',
+  apiKeys: {},
+  customConfig: {
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
   },
-  getProfile(){ return read(K.profile, null) },
-  setProfile(v){ write(K.profile, v) },
-  getConversations(){ return read(K.conversations, []) },
-  setConversations(v){ write(K.conversations, v) },
-  getActiveConvId(){ return read(K.activeConvId, null) },
-  setActiveConvId(v){ write(K.activeConvId, v) },
-  getProgress(){ return read(K.progress, defaultProgress()) },
-  setProgress(v){ write(K.progress, v) },
-  getSettings(){ return {searchEnabled:true, streamEnabled:true, autoContinue:true, ...read(K.settings, {})} },
-  setSettings(v){ write(K.settings, v) },
-  getRoadmaps(){ return read(K.roadmaps, {}) },
-  setRoadmaps(v){ write(K.roadmaps, v) },
-  exportAll(){
-    const out={};
-    Object.values(K).forEach(k=>{ try{ out[k]=JSON.parse(localStorage.getItem(k)||'null') }catch{ out[k]=null } });
-    out.exportedAt=new Date().toISOString(); out.app='NORTH'; out.version=2;
-    return out;
+  tutorMode: 'Bebas',
+  profile: {
+    topics: ['Artificial Intelligence', 'Programming'],
+    level: 'Pemula',
+    goal: 'Memahami konsep dari nol sampai bisa praktik',
+    style: 'Langsung ke inti + analogi sederhana',
+    pace: 'Bertahap',
+    examples: 'Kehidupan sehari-hari & kasus nyata',
+    language: 'Bahasa Indonesia',
+    dailyMinutes: '30 menit',
+    schedule: 'Malam hari',
+    challenge: 'Istilah teknis yang membingungkan',
+    quizStyle: 'Pilihan ganda + penjelasan singkat',
   },
-  importAll(obj){
-    if(!obj || typeof obj!=='object') throw new Error('File backup tidak valid.');
-    // Terima backup NORTH (key baru) maupun backup Ridge lama (key lama).
-    Object.entries(K).forEach(([name,key])=>{
-      if(obj[key]!==undefined) localStorage.setItem(key, JSON.stringify(obj[key]));
-      else if(obj[LEGACY[name]]!==undefined) localStorage.setItem(key, JSON.stringify(obj[LEGACY[name]]));
-    });
+  settings: {
+    language: 'Bahasa Indonesia',
+    theme: 'Terang',
+    background: 'Langit & Awan',
+    resumeLastChat: true,
+    autoSaveLocal: true,
+    quizSound: true,
   },
-  wipeAll(){
-    Object.values(K).forEach(k=>localStorage.removeItem(k));
-    Object.values(LEGACY).forEach(k=>localStorage.removeItem(k));
-  },
+  conversations: DEFAULT_CONVERSATIONS,
+  activeConversationId: 'conv-ai-1',
+  savedMaterials: [],
+  progress: DEFAULT_PROGRESS,
 };
 
-export function defaultProgress(){
-  return { xp:0, streakDays:0, lastStudyDate:null, totalStudyMinutes:0, quizTotal:0, quizCorrect:0, topics:{}, mistakes:[], badges:[], saved:[], dailyGoalMinutes:60 };
-}
-
-export function touchStudy(progress, dateStr){
-  const p={...progress};
-  if(p.lastStudyDate!==dateStr){
-    const y=new Date(dateStr+'T00:00:00'); y.setDate(y.getDate()-1);
-    const ys=y.toISOString().slice(0,10);
-    p.streakDays = (p.lastStudyDate===ys) ? (p.streakDays||0)+1 : 1;
-    p.lastStudyDate=dateStr;
+export function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_STATE;
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_STATE,
+      ...parsed,
+      profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
+      settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
+      customConfig: { ...DEFAULT_STATE.customConfig, ...(parsed.customConfig || {}) },
+      progress: {
+        ...DEFAULT_PROGRESS,
+        ...(parsed.progress || {}),
+        topics: parsed.progress?.topics?.length ? parsed.progress.topics : DEFAULT_PROGRESS.topics,
+      },
+      conversations:
+        Array.isArray(parsed.conversations) && parsed.conversations.length > 0
+          ? parsed.conversations
+          : DEFAULT_CONVERSATIONS,
+    };
+  } catch {
+    return DEFAULT_STATE;
   }
-  return p;
+}
+
+export function saveState(state) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function resetState() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  return DEFAULT_STATE;
 }

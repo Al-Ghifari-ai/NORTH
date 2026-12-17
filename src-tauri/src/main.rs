@@ -1,66 +1,78 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use tauri::command;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProxyRequest {
+struct HttpRequestPayload {
     url: String,
-    method: String,
-    headers: HashMap<String, String>,
+    method: Option<String>,
+    headers: Option<HashMap<String, String>>,
     body: Option<String>,
     timeout_ms: Option<u64>,
 }
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ProxyResponse {
+struct HttpResponsePayload {
     status: u16,
+    ok: bool,
     body: String,
 }
 
 #[command]
-async fn http_request(request: ProxyRequest) -> Result<ProxyResponse, String> {
-    let timeout_ms = request.timeout_ms.unwrap_or(60_000).clamp(1_000, 180_000);
-    let mut headers = HeaderMap::new();
-    if !request.headers.iter().any(|(key, _)| key.eq_ignore_ascii_case("content-type")) {
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    }
-    for (key, value) in &request.headers {
-        if let (Ok(name), Ok(value)) = (
-            key.parse::<HeaderName>(),
-            HeaderValue::from_str(value),
-        ) {
-            headers.insert(name, value);
+async fn http_request(payload: HttpRequestPayload) -> Result<HttpResponsePayload, String> {
+    let timeout = Duration::from_millis(payload.timeout_ms.unwrap_or(90_000));
+    let client = reqwest::Client::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|e| format!("Gagal membuat HTTP client: {e}"))?;
+
+    let method_str = payload.method.unwrap_or_else(|| "POST".to_string());
+    let method = reqwest::Method::from_bytes(method_str.as_bytes())
+        .map_err(|e| format!("Metode HTTP tidak valid: {e}"))?;
+
+    let mut header_map = HeaderMap::new();
+    if let Some(headers) = payload.headers {
+        for (k, v) in headers {
+            if let (Ok(name), Ok(val)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(&v),
+            ) {
+                header_map.insert(name, val);
+            }
         }
     }
-
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(timeout_ms))
-        .build()
-        .map_err(|error| format!("Backend tidak bisa dibuat: {error}"))?;
-    let method = request
-        .method
-        .parse::<reqwest::Method>()
-        .map_err(|error| format!("Method HTTP tidak valid: {error}"))?;
-    let mut builder = client.request(method, &request.url).headers(headers);
-    if let Some(body) = request.body.as_deref().filter(|body| !body.is_empty()) {
-        builder = builder.body(body.to_owned());
+    if !header_map.contains_key(CONTENT_TYPE) && payload.body.is_some() {
+        header_map.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     }
-    let response = builder
+
+    let mut req = client.request(method, &payload.url).headers(header_map);
+    if let Some(body) = payload.body {
+        req = req.body(body);
+    }
+
+    let res = req
         .send()
         .await
-        .map_err(|error| format!("Backend tidak bisa menjangkau endpoint: {error}"))?;
-    let status = response.status().as_u16();
-    let body = response
+        .map_err(|e| format!("Koneksi ke penyedia AI gagal: {e}"))?;
+
+    let status = res.status().as_u16();
+    let ok = res.status().is_success();
+    let text = res
         .text()
         .await
-        .map_err(|error| format!("Respons endpoint tidak bisa dibaca: {error}"))?;
-    Ok(ProxyResponse { status, body })
+        .map_err(|e| format!("Gagal membaca respons penyedia AI: {e}"))?;
+
+    Ok(HttpResponsePayload {
+        status,
+        ok,
+        body: text,
+    })
 }
 
 fn main() {

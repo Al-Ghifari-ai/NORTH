@@ -1,4 +1,5 @@
-name: Build macOS (Apple Silicon M-Series)
+name: macOS installer (Apple Silicon M-Series)
+
 on:
   push:
     branches: [main]
@@ -15,44 +16,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
-      - name: Generate native macOS icon.icns from public/logo.png
-        run: |
-          mkdir -p north.iconset
-          sips -z 16 16     public/logo.png --out north.iconset/icon_16x16.png
-          sips -z 32 32     public/logo.png --out north.iconset/icon_16x16@2x.png
-          sips -z 32 32     public/logo.png --out north.iconset/icon_32x32.png
-          sips -z 64 64     public/logo.png --out north.iconset/icon_32x32@2x.png
-          sips -z 128 128   public/logo.png --out north.iconset/icon_128x128.png
-          sips -z 256 256   public/logo.png --out north.iconset/icon_128x128@2x.png
-          sips -z 256 256   public/logo.png --out north.iconset/icon_256x256.png
-          sips -z 512 512   public/logo.png --out north.iconset/icon_256x256@2x.png
-          sips -z 512 512   public/logo.png --out north.iconset/icon_512x512.png
-          cp public/logo.png north.iconset/icon_512x512@2x.png
-          iconutil -c icns north.iconset -o src-tauri/icons/icon.icns
-          rm -rf north.iconset
       - run: npm install
-      - name: Build macOS Apple Silicon (.app & .dmg)
-        env:
-          CI: true
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri build -- --target aarch64-apple-darwin --bundles app,dmg
-      - name: Ad-hoc sign .app fallback & package zip
-        run: |
-          APP_PATH=$(find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -maxdepth 1 -name "*.app" | head -n 1)
-          if [ -z "${APPLE_SIGNING_IDENTITY}" ] && [ -n "$APP_PATH" ]; then
-            codesign --force --deep --sign - "$APP_PATH"
-          fi
-          if [ -n "$APP_PATH" ]; then
-            ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" src-tauri/target/aarch64-apple-darwin/release/bundle/macos/NORTH-0.6.2.2-macos-arm64-app.zip
-          fi
+      - run: npm run tauri build -- --target aarch64-apple-darwin --bundles dmg,app
       - uses: actions/upload-artifact@v4
         with:
-          name: NORTH-0.6.2.2-macos-apple-silicon
-          path: |
-            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
-            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/NORTH-0.6.2.2-macos-arm64-app.zip
+          name: NORTH-0.6.2.3-macos-apple-silicon
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg

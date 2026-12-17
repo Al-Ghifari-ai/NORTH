@@ -1,1 +1,6 @@
-{ "identifier": "default", "windows": ["main"], "permissions": ["core:default"] }
+{
+  "identifier": "default",
+  "description": "Default capability for NORTH",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
