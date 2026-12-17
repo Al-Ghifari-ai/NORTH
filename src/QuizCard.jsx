@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Check, X, ArrowRight, RotateCcw } from 'lucide-react';
+import { t } from './i18n.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-export default function QuizCard({ quiz, onComplete, onRestart }) {
+export default function QuizCard({ quiz, lang = 'id', onComplete, onRestart }) {
   const questions = quiz?.questions || [];
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState(null);
@@ -49,18 +50,18 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
   if (finished) {
     const pct = Math.round((score / questions.length) * 100);
     return (
-      <div className="quiz-card">
+      <div className="quiz-card anim-card-scale-in">
         <div className="quiz-progress-row">
           <div className="quiz-segments">
             {questions.map((_, i) => (
               <span key={i} className="quiz-seg active" />
             ))}
           </div>
-          <span className="quiz-counter">Selesai</span>
+          <span className="quiz-counter">100%</span>
         </div>
 
         <h2 className="quiz-question">
-          Hasil Kuis: {score} dari {questions.length} benar ({pct}%)
+          {score} {t(lang, 'ofText')} {questions.length} ({pct}%)
         </h2>
         <p className="quiz-summary-text">
           {pct >= 80
@@ -71,7 +72,7 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
         <div className="quiz-actions-row">
           <button type="button" className="btn-dark-solid" onClick={handleRetry}>
             <RotateCcw size={15} />
-            Ulangi Kuis
+            <span>{t(lang, 'retryQuiz')}</span>
           </button>
         </div>
       </div>
@@ -79,18 +80,15 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
   }
 
   return (
-    <div className="quiz-card">
+    <div key={index} className="quiz-card anim-card-scale-in">
       <div className="quiz-progress-row">
         <div className="quiz-segments">
           {questions.map((_, i) => (
-            <span
-              key={i}
-              className={`quiz-seg ${i <= index ? 'active' : ''}`}
-            />
+            <span key={i} className={`quiz-seg ${i <= index ? 'active' : ''}`} />
           ))}
         </div>
         <span className="quiz-counter">
-          Pertanyaan {index + 1} dari {questions.length}
+          {t(lang, 'questionText')} {index + 1} {t(lang, 'ofText')} {questions.length}
         </span>
       </div>
 
@@ -100,14 +98,15 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
         {current.options.map((opt, idx) => {
           let stateClass = '';
           if (isAnswered) {
-            if (idx === current.correctIndex) stateClass = 'is-correct';
-            else if (idx === selected) stateClass = 'is-wrong';
+            if (idx === current.correctIndex) stateClass = 'is-correct anim-quiz-correct';
+            else if (idx === selected) stateClass = 'is-wrong anim-quiz-wrong';
           }
           return (
             <button
               key={idx}
               type="button"
-              className={`quiz-option ${stateClass}`}
+              style={{ animationDelay: `${idx * 55}ms` }}
+              className={`quiz-option anim-quiz-opt ${stateClass}`}
               onClick={() => handleSelect(idx)}
               disabled={isAnswered}
             >
@@ -127,10 +126,10 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
       </div>
 
       {isAnswered && (
-        <div className={`quiz-feedback ${isCorrect ? 'correct' : 'wrong'}`}>
+        <div className={`quiz-feedback anim-ai-rise ${isCorrect ? 'correct' : 'wrong'}`}>
           <div className="quiz-feedback-title">
             {isCorrect ? <Check size={15} /> : <X size={15} />}
-            <span>{isCorrect ? 'Benar' : 'Belum tepat'}</span>
+            <span>{isCorrect ? t(lang, 'correct') : t(lang, 'incorrect')}</span>
           </div>
           <p className="quiz-feedback-body">{current.explanation}</p>
         </div>
@@ -140,7 +139,7 @@ export default function QuizCard({ quiz, onComplete, onRestart }) {
         <div className="quiz-actions-row">
           <button type="button" className="btn-dark-solid" onClick={handleNext}>
             <span>
-              {index + 1 < questions.length ? 'Pertanyaan berikutnya' : 'Lihat hasil kuis'}
+              {index + 1 < questions.length ? t(lang, 'nextQuestion') : t(lang, 'viewResults')}
             </span>
             <ArrowRight size={15} />
           </button>
