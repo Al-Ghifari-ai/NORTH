@@ -421,17 +421,46 @@ function ProfileView({ draft, setDraft, settings, setSettings, setView, setNotic
 /* ------------------------------------------------------------------ */
 function MountainArt({ pct, subject }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const k = clamped / 100, mx = 165 + k * 640, my = 528 - k * 243;
+  const k = clamped / 100;
+  // Mountain path points for zigzag/curved trail
+  const baseX = 165, baseY = 528;
+  const peakX = 805, peakY = 125;
+  // Generate zigzag path with multiple waypoints
+  const waypoints = [];
+  const segments = 8;
+  for (let i = 1; i <= segments; i++) {
+    const t = i / segments;
+    const x = baseX + (peakX - baseX) * t;
+    const y = baseY - (baseY - peakY) * t;
+    // Add zigzag offset (alternating left/right)
+    const zigzag = (i % 2 === 0 ? 35 : -35) * Math.sin(t * Math.PI);
+    waypoints.push({ x: x + zigzag, y: y + (i === segments ? 0 : Math.sin(t * Math.PI) * 20) });
+  }
+  const currentX = baseX + (peakX - baseX) * k;
+  const currentY = baseY - (baseY - peakY) * k;
+  // Find current waypoint position with zigzag
+  const currentSeg = Math.min(segments - 1, Math.floor(k * segments));
+  const t = (k * segments) - currentSeg;
+  const wp1 = waypoints[currentSeg - 1] || { x: baseX, y: baseY };
+  const wp2 = waypoints[currentSeg];
+  const mx = wp1.x + (wp2.x - wp1.x) * t;
+  const my = wp1.y + (wp2.y - wp1.y) * t;
   const mark = { fontSize: 27, fontWeight: 600, fill: '#0e1628' };
+  // Build path string
+  let pathD = `M${baseX} ${baseY}`;
+  waypoints.forEach(wp => { pathD += ` L${wp.x} ${wp.y}`; });
+  pathD += ` L${peakX} ${peakY}`;
+  const markX = mx + 52;
+  const markY = my + 10;
   return <div className="mountainWrap">
     <svg viewBox="0 0 1457 597" role="img" aria-label={'Progres menuju ' + subject}>
       <image href="/mountain.jpg" width="1457" height="597" />
-      <path d={`M165 528 L${mx} ${my}`} stroke="#0e1628" strokeWidth="8" />
-      <path d={`M${mx} ${my} L805 125`} stroke="#3d5573" strokeWidth="6" strokeDasharray="14 12" />
-      <circle cx="165" cy="528" r="14" fill="#0e1628" />
+      <path d={pathD} stroke="#0e1628" strokeWidth="8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={`M${mx} ${my} L${peakX} ${peakY}`} stroke="#3d5573" strokeWidth="6" strokeDasharray="14 12" fill="none" strokeLinecap="round" />
+      <circle cx={baseX} cy={baseY} r="14" fill="#0e1628" />
       <circle cx={mx} cy={my} r="17" fill="#0e1628" stroke="#fff" strokeWidth="7" />
       <text x="196" y="551" {...mark}>Base Camp · Dasar{clamped > 0 ? ' ✓' : ''}</text>
-      <text x={mx + 52} y={clamped ? my + 10 : my - 28} {...mark}>Kamu di sini · {clamped}%</text>
+      <text x={markX} y={markY} {...mark}>Kamu di sini · {clamped}%</text>
       <path d="M805 125V65l50 17-50 18" fill="#0e1628" stroke="#0e1628" strokeWidth="6" />
       <text x="855" y="97" {...mark}>Puncak: {subject}</text>
     </svg>
