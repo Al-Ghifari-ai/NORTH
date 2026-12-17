@@ -1,15 +1,19 @@
 // Tutor prompt + onboarding + quiz/roadmap parsing. Pure logic, no network.
 
-export const CATEGORIES = ['Artificial Intelligence','Science','Mathematics','Biology','Physics','Chemistry','Languages','Technology','Programming','Psychology','History','Geography','Economics','Business','Finance','Engineering','Computer Science','Design','Social Sciences','General Knowledge'];
+export const CATEGORIES = [
+  'Artificial Intelligence','Mathematics','Physics','Chemistry','Biology','Science','Technology','Languages',
+  'Psychology','Economics','History','Design','Writing','Programming',
+  'Geography','Business','Finance','Engineering','Computer Science','Social Sciences','General Knowledge'
+];
 
 export const ONBOARDING = [
-  { id:'interests', q:'Topik apa yang paling ingin kamu pelajari sekarang?', multi:true, options:CATEGORIES.slice(0,10) },
-  { id:'interests2', q:'Dari daftar ini, mana lagi yang menarik?', multi:true, options:CATEGORIES.slice(10) },
+  { id:'interests', q:'Topik apa yang ingin kamu pelajari?', multi:true, options:CATEGORIES.slice(0,14) },
   { id:'objective', q:'Tujuan utamamu belajar apa?', multi:false, options:['Untuk kompetisi / lomba','Untuk karier & pekerjaan','Untuk kuliah / akademik','Untuk hobi & rasa ingin tahu','Untuk membangun proyek sendiri'] },
   { id:'level', q:'Seberapa dalam pengetahuanmu sekarang di topik itu?', multi:false, options:['Baru mulai dari nol','Sudah paham dasarnya','Menengah — bisa praktik sederhana','Lanjutan — ingin mendalami'] },
   { id:'dailyMinutes', q:'Berapa lama kamu bisa belajar setiap hari?', multi:false, options:['15 menit','30 menit','60 menit','2 jam','3 jam atau lebih'] },
   { id:'method', q:'Cara belajar seperti apa yang paling cocok buatmu?', multi:false, options:['Penjelasan bertahap + contoh nyata','Diskusi / tanya-jawab langsung','Latihan soal & kuis','Studi kasus & proyek kecil'] },
   { id:'depth', q:'Seberapa dalam penjelasan yang kamu mau?', multi:false, options:['Ringkas & praktis','Seimbang — paham konsep + contoh','Mendalam — detail & mekanisme'] },
+  { id:'style', q:'Gaya penjelasan dan ritme belajar yang kamu sukai?', multi:false, options:['Ringkas & santai','Bertahap & seimbang','Mendalam & intensif'] },
   { id:'visual', q:'Kalau materi visual, kamu lebih suka yang mana?', multi:true, options:['Diagram & gambar','Contoh kode / langkah','Tabel & ringkasan','Analogi kehidupan sehari-hari'] },
   { id:'assessment', q:'Seberapa sering kamu mau diuji dengan kuis?', multi:false, options:['Jarang — hanya bila saya minta','Tiap selesai topik','Sering — latihan rutin'] },
   { id:'schedule', q:'Kapan kamu biasanya belajar?', multi:true, options:['Pagi','Siang','Sore','Malam'] },
@@ -48,6 +52,7 @@ export function buildSystemPrompt(profile, progress, roadmap){
     '- Jawab pertanyaan aktual user; jangan melebar ke topik tidak terkait.',
     '- Definisi saja tidak cukup: jelaskan apa, mengapa, bagaimana cara kerjanya, hubungan dengan konsep lain, dan aplikasinya.',
     '- Sesuaikan kedalaman dengan level user (pemula: fundamental + analogi; menengah: mekanisme + aplikasi; lanjut: detail teknis + batasan).',
+    '- Ikuti preferensi profil: gaya penjelasan (Ringkas/Bertahap/Mendalam), ritme (Santai/Seimbang/Intensif), dan apakah pemakai ingin analogi dunia nyata serta pertanyaan cek pemahaman di akhir.',
     '- Wajib memberi contoh yang relevan dan akurat bila menjelaskan konsep penting. Jangan menambah contoh asal-asalan hanya untuk memperpanjang jawaban.',
     '- Bahasa harus natural seperti guru menjelaskan langsung: kalimat jelas, ejaan benar, istilah teknis langsung dijelaskan, hindari pengantar berulang dan jargon berlebihan.',
     '- Jangan langsung melompat ke topik baru setelah selesai menjelaskan. Berhenti, lalu tawarkan pilihan langkah berikutnya.',
@@ -70,6 +75,7 @@ export function buildSystemPrompt(profile, progress, roadmap){
     '{"subject":"Biologi","goal":"...","dailyMinutes":60,"outcomes":["..."],"plan":[{"day":1,"title":"...","topics":["..."],"activities":["..."],"assessment":"kuis 5 soal"}]}',
     '```',
     'Aturan roadmap: jumlah item plan = total hari yang diminta (atau ringkas per hari untuk durasi panjang, maksimal 60 item; bila >60 hari, buat plan mingguan per 7 hari dan tulis di judul). Setiap hari punya 1 topik utama yang logis setelah hari sebelumnya. Jangan mengarang prasyarat yang tidak relevan. Setelah roadmap tampil, tunggu konfirmasi user sebelum mulai Hari 1.',
+    'Bila profil meminta analogi dunia nyata, pakai analogi yang konkret dan relevan untuk setiap konsep kunci. Bila profil meminta cek pemahaman, akhiri dengan satu pertanyaan singkat untuk memastikan pemahaman, jangan menambah soal panjang. Bila ritme Santai, lanjutkan langkah demi langkah dengan jeda penjelasan; bila Intensif, padatkan tetap jelas.',
     'Bila user minta mengubah rencana, keluarkan blok `roadmap` baru yang sudah diperbaiki.',
     'Bila RENCANA BELAJAR AKTIF ada: ajarkan materi Hari aktif sesuai roadmap, jangan melompat ke hari lain tanpa diminta. Akhiri setiap sesi mengajar dengan opsi berikut (tampil juga sebagai tombol oleh aplikasi): Perdalam topik · Contoh lain · Uji pemahaman (kuis) · Ringkas · Lanjut hari berikutnya.',
     '',
@@ -86,7 +92,7 @@ export function buildSystemPrompt(profile, progress, roadmap){
     '- Jangan memulai ulang dari nol bila user sudah paham. Jangan memindahkan hari/topik tanpa persetujuan user.',
     '',
     '--- KONTEKS USER ---',
-    'Profil: minat '+(interests)+'; tujuan '+(p.objective||'-')+'; level '+(p.level||'-')+'; durasi harian '+(p.dailyMinutes||'-')+'; metode '+(p.method||'-')+'; kedalaman '+(p.depth||'-')+'; preferensi kuis '+(p.assessment||'-')+'; target '+(p.longterm||'-')+(custom?('; catatan: '+custom):''),
+    'Profil: minat '+(interests)+'; tujuan '+(p.objective||'-')+'; level '+(p.level||'-')+'; durasi harian '+(p.dailyMinutes||'-')+'; metode '+(p.method||'-')+'; kedalaman '+(p.depth||'-')+'; gaya '+(p.style||'-')+'; ritme '+(p.pace||'-')+'; cek pemahaman '+(p.checkUnderstanding === false ? 'tidak' : 'ya')+'; analogi '+(p.analogies === false ? 'tidak' : 'ya')+'; preferensi kuis '+(p.assessment||'-')+'; target '+(p.longterm||'-')+(custom?('; catatan: '+custom):''),
     progress ? ('Progres: XP '+(progress.xp||0)+', streak '+(progress.streakDays||0)+' hari, kuis '+(progress.quizCorrect||0)+'/'+(progress.quizTotal||0)+(mistakes?('; perlu diulang: '+mistakes):'')) : '',
     roadmapBrief(roadmap),
   ].filter(Boolean).join('\n');

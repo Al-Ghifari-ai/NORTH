@@ -3,7 +3,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import {
   UserRound, LineChart, Sparkles, SquarePen, Settings as SettingsIcon, Database, Bot,
   ArrowRight, ArrowLeft, ChevronDown, Check, X, Plus, Lock, PenLine, RotateCcw,
-  Save, Menu, BookOpen, Send, Trash2, Download, Upload, Compass,
+  Save, Menu, BookOpen, Send, Trash2, Download, Upload, Compass, Bookmark, CalendarDays,
 } from 'lucide-react';
 import {
   PROVIDER_TEMPLATES, PROVIDER_DISPLAY_NAMES, providerDisplayName, newProviderFromTemplate,
@@ -15,7 +15,7 @@ import { CATEGORIES, ONBOARDING, buildSystemPrompt, normalizeQuiz, extractRoadma
 import Markdown from './markdown.jsx';
 import QuizCard from './quiz.jsx';
 
-const APP_VERSION_FALLBACK = '0.6.0';
+const APP_VERSION_FALLBACK = '0.6.1';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -28,24 +28,61 @@ function conversationTitle(messages, fallback) {
 }
 const fmtMin = m => { m = Math.round(m || 0); return m >= 60 ? Math.floor(m / 60) + ' jam ' + String(m % 60).padStart(2, '0') + ' mnt' : m + ' menit'; };
 const shortModel = m => { const s = String(m || ''); return s.length > 22 ? s.slice(0, 21) + '…' : s; };
+const profileDraftFrom = (p = {}) => ({
+  interests: [...(p.interests || []), ...(p.interests2 || [])].filter(Boolean),
+  style: p.style || 'Bertahap',
+  pace: p.pace || 'Seimbang',
+  checkUnderstanding: p.checkUnderstanding !== false,
+  analogies: p.analogies !== false,
+  language: p.language || 'id',
+  custom: p.custom || '',
+});
+function playChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.5);
+    setTimeout(() => ctx.close && ctx.close(), 800);
+  } catch { /* audio tidak wajib */ }
+}
 
 /* ------------------------------------------------------------------ */
 /* Welcome                                                            */
 /* ------------------------------------------------------------------ */
 function WelcomeScreen({ appVersion, settings, setSettings, onContinue }) {
+  const letters = 'NORTH'.split('');
   return <div className="welcomeScreen">
-    <div className="welcomeInner">
+    <div className="welcomeAurora" aria-hidden="true" />
+    <div className="welcomeMegaWrap">
+      <div className="welcomeMega" aria-label="NORTH">
+        {letters.map((ch, i) => <span key={i} className="welcomeLetter" style={{ '--i': i }}>{ch}</span>)}
+      </div>
+    </div>
+    <div className="welcomeClouds welcomeClouds-back" aria-hidden="true"><span /><span /><span /></div>
+    <div className="welcomeClouds welcomeClouds-front" aria-hidden="true"><span /><span /><span /><span /></div>
+    <div className="welcomeTopText">
       <div className="welcomeKicker">WELCOME TO THE</div>
-      <div className="welcomeMega" aria-label="NORTH">NORTH</div>
+    </div>
+    <div className="welcomeBottomText">
       <p className="welcomeTag">Belajar lebih tenang, terarah, dan sesuai ritmemu.</p>
       <button className="welcomeBtn" onClick={onContinue}>Mulai</button>
-      <div className="welcomeFoot">
-        <select aria-label="Bahasa" value={settings?.language || 'id'} onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}>
-          <option value="id">Bahasa Indonesia</option>
-          <option value="en">English</option>
-        </select>
-        <span>Versi {appVersion}</span>
-      </div>
+    </div>
+    <div className="welcomeFoot">
+      <select aria-label="Bahasa" value={settings?.language || 'id'} onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="en">English</option>
+      </select>
+      <span>Versi {appVersion}</span>
     </div>
   </div>;
 }
@@ -54,7 +91,7 @@ function WelcomeScreen({ appVersion, settings, setSettings, onContinue }) {
 /* Provider panel                                                     */
 /* ------------------------------------------------------------------ */
 function ProviderPanel({ providers, setProviders, activeId, setActiveId, setNotice, setErr, onDone }) {
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState(() => providers.length === 0 ? newProviderFromTemplate(PROVIDER_TEMPLATES.find(t => t.id === 'deepseek') || PROVIDER_TEMPLATES[0]) : null);
   const [connecting, setConnecting] = useState(false);
   const [testMsg, setTestMsg] = useState('');
 
@@ -104,7 +141,7 @@ function ProviderPanel({ providers, setProviders, activeId, setActiveId, setNoti
   const local = draft && isLocalProvider(draft);
   const needsKey = draft && !local;
 
-  return <div className="setupWrap">
+  return <div className="scrim">
     <div className="glassPanel providerCard">
       <h1>Penyedia AI</h1>
       <p className="mut center">Pilih penyedia dan tempel API key — tersimpan lokal di perangkatmu.</p>
@@ -116,7 +153,7 @@ function ProviderPanel({ providers, setProviders, activeId, setActiveId, setNoti
 
       {draft && <div className="providerForm">
         {tpl?.hint && <p className="mut small">{tpl.hint}</p>}
-        {needsKey && <input className="glassInput" type="password" autoComplete="off" placeholder={'Tempel API key ' + providerDisplayName(draft) + '…'} value={draft.apiKey || ''} onChange={e => update({ apiKey: e.target.value })} />}
+        {needsKey && <input className="glassInput" type="password" autoComplete="off" placeholder={'Tempel API key ' + providerDisplayName(draft) + '...'} value={draft.apiKey || ''} onChange={e => update({ apiKey: e.target.value })} />}
         {local && <input className="glassInput" type="password" autoComplete="off" placeholder="API key (opsional — kosongkan bila tanpa key)" value={draft.apiKey || ''} onChange={e => update({ apiKey: e.target.value })} />}
         {custom && <>
           <input className="glassInput" placeholder="Nama tampilan" value={draft.name || ''} onChange={e => update({ name: e.target.value })} />
@@ -163,6 +200,7 @@ function Onboarding({ profile, setProfile, onDone }) {
   const [answers, setAnswers] = useState(() => profile || {});
   const [custom, setCustom] = useState(profile?.custom || '');
   const [customTopic, setCustomTopic] = useState('');
+  const customInputRef = useRef(null);
   const cur = ONBOARDING[idx];
   const isMulti = cur.multi;
   const val = answers[cur.id];
@@ -174,7 +212,7 @@ function Onboarding({ profile, setProfile, onDone }) {
   function addCustomTopic() {
     const t = customTopic.trim();
     if (!t) return;
-    const key = cur.id === 'interests2' ? 'interests' : cur.id;
+    const key = cur.id;
     const existing = Array.isArray(answers[key]) ? answers[key] : [];
     if (!existing.includes(t)) setAnswers(a => ({ ...a, [key]: [...existing, t] }));
     setCustomTopic('');
@@ -182,7 +220,10 @@ function Onboarding({ profile, setProfile, onDone }) {
   function back() { if (idx > 0) setIdx(idx - 1); }
   function next() {
     if (idx < ONBOARDING.length - 1) { setIdx(idx + 1); return; }
-    const final = { ...answers, custom: custom.trim() || undefined, completedAt: new Date().toISOString() };
+    let final = { ...answers, custom: custom.trim() || undefined, completedAt: new Date().toISOString() };
+    if (final.style === 'Ringkas & santai') { final.style = 'Ringkas'; final.pace = 'Santai'; }
+    else if (final.style === 'Bertahap & seimbang') { final.style = 'Bertahap'; final.pace = 'Seimbang'; }
+    else if (final.style === 'Mendalam & intensif') { final.style = 'Mendalam'; final.pace = 'Intensif'; }
     setProfile(final);
     onDone?.(final);
   }
@@ -190,8 +231,8 @@ function Onboarding({ profile, setProfile, onDone }) {
   const pct = Math.round(100 * (idx + 1) / ONBOARDING.length);
   const isTopicStep = cur.id === 'interests';
 
-  return <div className="setupWrap">
-    <div className="glassPanel onboardingCard">
+  return <div className="scrim">
+    <div className="modalSheet onboardingSheet">
       <div className="onboardTop">
         <span>Onboarding · {idx + 1} dari {ONBOARDING.length}</span>
         <span>{pct}%</span>
@@ -204,9 +245,10 @@ function Onboarding({ profile, setProfile, onDone }) {
           {selected.includes(o) && <Check size={14} />} {o}
         </button>)}
         {isTopicStep && selected.filter(o => !CATEGORIES.includes(o)).map(o => <button key={o} type="button" className="chip selected" onClick={() => toggle(o)}><Check size={14} /> {o}</button>)}
+        {isTopicStep && <button type="button" className="chip dashed" onClick={() => customInputRef.current?.focus()}><Plus size={14} /> Custom</button>}
       </div>
       {isTopicStep && <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
-        <input className="glassInput" value={customTopic} onChange={e => setCustomTopic(e.target.value)} placeholder="Tulis topik custom (mis. Akuntansi, Musik)…" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomTopic(); } }} />
+        <input ref={customInputRef} className="glassInput" value={customTopic} onChange={e => setCustomTopic(e.target.value)} placeholder="Tulis topik custom (mis. Akuntansi, Musik)..." onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomTopic(); } }} />
         <button type="button" className="softBtn" onClick={addCustomTopic}>Tambah</button>
       </div>}
       {idx === ONBOARDING.length - 1 && <div style={{ marginTop: 14 }}>
@@ -236,9 +278,9 @@ function Sidebar({ view, setView, convs, activeConv, onNewConv, onDeleteConv, on
     </div>
     <button type="button" className="newChatBtn" onClick={onNewConv}><Plus size={17} /> Chat baru</button>
     <nav className="sideNav">
-      <button type="button" className={'sideLink' + (view === 'chat' ? ' on' : '')} onClick={() => setView('chat')}><Bot size={17} /> Tutor chat</button>
       <button type="button" className={'sideLink' + (view === 'profile' || view === 'onboarding' ? ' on' : '')} onClick={() => setView('profile')}><UserRound size={17} /> Profil belajar</button>
       <button type="button" className={'sideLink' + (view === 'progress' ? ' on' : '')} onClick={() => setView('progress')}><LineChart size={17} /> Progres</button>
+      <button type="button" className={'sideLink' + (view === 'saved' ? ' on' : '')} onClick={() => setView('saved')}><Bookmark size={17} /> Saved Materials</button>
     </nav>
     <div className="convHead"><span>PERCAKAPAN</span><span className="convCount">{convs.length}</span></div>
     <div className="convList">
@@ -308,55 +350,59 @@ function RoadmapPanel({ roadmap, onStartDay, onModify, open, onToggle }) {
 /* ------------------------------------------------------------------ */
 /* Profile                                                            */
 /* ------------------------------------------------------------------ */
-function ProfileView({ profile, setProfile, settings, setSettings, setView, setNotice }) {
-  const p = profile || {};
-  const initialInterests = [...(p.interests || []), ...(p.interests2 || [])].filter(Boolean);
-  const [interests, setInterests] = useState(initialInterests);
+function ProfileView({ draft, setDraft, settings, setSettings, setView, setNotice }) {
   const [newTopic, setNewTopic] = useState('');
-  const [depth, setDepth] = useState(p.depth || 'Seimbang — paham konsep + contoh');
-  const [daily, setDaily] = useState(p.dailyMinutes || '60 menit');
-  const [note, setNote] = useState(p.custom || '');
-  const [language, setLanguage] = useState(settings?.language || 'id');
-  const [searchEnabled, setSearchEnabled] = useState(settings?.searchEnabled !== false);
-  const [streamEnabled, setStreamEnabled] = useState(settings?.streamEnabled !== false);
+  const topicInputRef = useRef(null);
+  const interests = draft.interests || [];
+  const style = draft.style || 'Bertahap';
+  const pace = draft.pace || 'Seimbang';
+  const analogies = draft.analogies !== false;
+  const check = draft.checkUnderstanding !== false;
+  const language = draft.language || settings?.language || 'id';
+  const note = draft.custom || '';
 
+  function update(patch) { setDraft(d => ({ ...d, ...patch })); }
   function addTopic() {
     const t = newTopic.trim();
     if (!t || interests.includes(t)) { setNewTopic(''); return; }
-    setInterests(prev => [...prev, t]); setNewTopic('');
+    update({ interests: [...interests, t] });
+    setNewTopic('');
   }
-  function save() {
-    const next = { ...p, interests, interests2: [], depth, dailyMinutes: daily, custom: note.trim() || undefined };
-    setProfile(next);
-    setSettings(s => ({ ...s, language, searchEnabled, streamEnabled }));
-    setNotice('Profil belajar dan preferensi tersimpan.');
-  }
+  function focusTopic() { topicInputRef.current?.focus(); }
+
   return <div className="pageWrap">
     <div className="profileGrid">
       <section className="glassPanel profileCard">
         <div className="cardHead">
-          <div className="row"><UserRound size={19} /><h2>Profil Belajar</h2></div>
+          <div className="row"><Compass size={19} /><h2>Profil Belajar</h2></div>
           <span className="pill light"><Lock size={12} /> Tersimpan lokal</span>
         </div>
-        <p className="mut small">{p.method || 'Gaya belajar fleksibel'} · {p.level || 'Level belum diisi'}</p>
+        <p className="cardSubtitle mut small">Gaya · {style} & {analogies ? 'Analogi' : 'Fakta'}</p>
+
         <div className="eyebrow" style={{ marginTop: 18 }}>TOPIK FOKUS</div>
         <div className="topicChips compact">
-          {interests.map(t => <button key={t} type="button" className="chip selected" onClick={() => setInterests(prev => prev.filter(x => x !== t))} title="Klik untuk menghapus">
+          {interests.map(t => <button key={t} type="button" className="chip selected" onClick={() => update({ interests: interests.filter(x => x !== t) })} title="Klik untuk menghapus">
             <Check size={13} /> {t}
           </button>)}
-          <span className="chip dashed"><Plus size={13} /> Tambah topik</span>
+          <span className="chip dashed" role="button" tabIndex={0} onClick={focusTopic} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); focusTopic(); } }}><Plus size={13} /> Tambah topik</span>
         </div>
         <div className="row" style={{ marginTop: 8 }}>
-          <input className="glassInput small" value={newTopic} onChange={e => setNewTopic(e.target.value)} placeholder="Tambah topik baru…" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTopic(); } }} />
+          <input ref={topicInputRef} className="glassInput small" value={newTopic} onChange={e => setNewTopic(e.target.value)} placeholder="Tambah topik baru…" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTopic(); } }} />
           <button type="button" className="softBtn small" onClick={addTopic}>Tambah</button>
         </div>
-        <div className="eyebrow" style={{ marginTop: 20 }}>GAYA PENJELASAN</div>
-        <div className="segmented">
-          {['Ringkas & praktis', 'Seimbang — paham konsep + contoh', 'Mendalam — detail & mekanisme'].map(opt => <button key={opt} type="button" className={depth === opt ? 'on' : ''} onClick={() => setDepth(opt)}>{opt.split(/[—&]/)[0].trim()}</button>)}
+
+        <div className="eyebrow" style={{ marginTop: 20 }}>PREFERENSI BELAJAR</div>
+        <div className="prefBlock">
+          <span className="prefLabel">Gaya Penjelasan</span>
+          <div className="segmented">
+            {['Ringkas', 'Bertahap', 'Mendalam'].map(opt => <button key={opt} type="button" className={style === opt ? 'on' : ''} onClick={() => update({ style: opt })}>{opt}</button>)}
+          </div>
         </div>
-        <div className="eyebrow" style={{ marginTop: 16 }}>RITME BELAJAR HARIAN</div>
-        <div className="segmented">
-          {['15 menit', '30 menit', '60 menit', '2 jam', '3 jam atau lebih'].map(opt => <button key={opt} type="button" className={daily === opt ? 'on' : ''} onClick={() => setDaily(opt)}>{opt}</button>)}
+        <div className="prefBlock">
+          <span className="prefLabel">Ritme Belajar</span>
+          <div className="segmented">
+            {['Santai', 'Seimbang', 'Intensif'].map(opt => <button key={opt} type="button" className={pace === opt ? 'on' : ''} onClick={() => update({ pace: opt })}>{opt}</button>)}
+          </div>
         </div>
       </section>
 
@@ -364,16 +410,16 @@ function ProfileView({ profile, setProfile, settings, setSettings, setView, setN
         <section className="glassPanel">
           <div className="cardHead"><div className="row"><SettingsIcon size={18} /><h3>Preferensi Tutor</h3></div></div>
           <label className="toggleRow">
-            <span>Riset Wikipedia untuk fakta terbaru</span>
-            <input type="checkbox" checked={searchEnabled} onChange={e => setSearchEnabled(e.target.checked)} />
+            <span>Cek pemahaman di akhir materi</span>
+            <input type="checkbox" checked={check} onChange={e => update({ checkUnderstanding: e.target.checked })} />
           </label>
           <label className="toggleRow">
-            <span>Streaming jawaban (tampil bertahap)</span>
-            <input type="checkbox" checked={streamEnabled} onChange={e => setStreamEnabled(e.target.checked)} />
+            <span>Sertakan analogi dunia nyata</span>
+            <input type="checkbox" checked={analogies} onChange={e => update({ analogies: e.target.checked })} />
           </label>
           <label className="toggleRow">
             <span>Bahasa respons</span>
-            <select value={language} onChange={e => setLanguage(e.target.value)}>
+            <select value={language} onChange={e => { update({ language: e.target.value }); setSettings(s => ({ ...s, language: e.target.value })); }}>
               <option value="id">Bahasa Indonesia</option>
               <option value="en">English</option>
             </select>
@@ -381,12 +427,8 @@ function ProfileView({ profile, setProfile, settings, setSettings, setView, setN
         </section>
         <section className="glassPanel">
           <div className="cardHead"><div className="row"><PenLine size={18} /><h3>Catatan untuk Tutor</h3></div></div>
-          <textarea className="glassInput" style={{ minHeight: 110 }} value={note} onChange={e => setNote(e.target.value)} placeholder="mis. Jelaskan konsep teknis dengan analogi sederhana dulu sebelum masuk ke rumus atau istilah rumit." />
+          <textarea className="glassInput" style={{ minHeight: 150 }} value={note} onChange={e => update({ custom: e.target.value })} placeholder="mis. Jelaskan konsep teknis dengan analogi sederhana dulu sebelum masuk ke rumus atau istilah rumit." />
         </section>
-        <div className="row">
-          <button type="button" className="primary" onClick={save}><Save size={15} /> Simpan</button>
-          <button type="button" className="softBtn" onClick={() => setView('onboarding')}><RotateCcw size={15} /> Ulangi onboarding</button>
-        </div>
       </div>
     </div>
   </div>;
@@ -399,6 +441,7 @@ function MountainArt({ pct, subject }) {
   const clamped = Math.max(0, Math.min(100, pct));
   const markerX = 120 + (clamped / 100) * 440;
   const markerY = 182 - (clamped / 100) * 96;
+  const peakX = 575, peakY = 70;
   return <div className="mountainWrap">
     <svg viewBox="0 0 760 230" role="img" aria-label={'Progres menuju ' + subject}>
       <defs>
@@ -410,43 +453,59 @@ function MountainArt({ pct, subject }) {
       <polygon points="300,230 430,120 500,165 575,70 665,150 760,95 760,230" fill="url(#mtB)" />
       <polygon points="455,230 575,70 640,130 700,105 760,160 760,230" fill="url(#mtC)" opacity=".85" />
       <polygon points="575,70 552,112 576,102 598,118" fill="#ffffff" opacity=".9" />
-      <path d="M120 182 C 190 168, 225 160, 270 138 C 330 110, 380 112, 430 96 C 480 82, 520 80, 560 86" fill="none" stroke="#10263c" strokeWidth="2.4" strokeDasharray="7 6" strokeLinecap="round" />
+      <path d={`M120 182 C 190 168, 225 160, 270 138 C 330 110, 380 112, 430 96 C 480 82, 520 80, ${markerX} ${markerY}`} fill="none" stroke="#10263c" strokeWidth="2.4" strokeDasharray="7 6" strokeLinecap="round" />
+      <path d={`M${markerX} ${markerY} L${peakX} ${peakY}`} fill="none" stroke="#0b1f33" strokeWidth="5" opacity=".22" strokeDasharray="2 9" strokeLinecap="round" />
+      <path d={`M${markerX} ${markerY} L${peakX} ${peakY}`} fill="none" stroke="#ffffff" strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" />
       <circle cx="120" cy="182" r="5" fill="#10263c" />
       <circle cx="270" cy="138" r="5" fill="#10263c" />
       <circle cx="430" cy="96" r="5" fill="#10263c" />
-      <circle cx={markerX} cy={markerY} r="7" fill="#ffffff" stroke="#10263c" strokeWidth="3" />
-      <text x="120" y="205" fontSize="12" fill="#17324a" fontWeight="600">Base Camp</text>
-      <text x="270" y="163" fontSize="12" fill="#17324a">Konsep Fundamental</text>
-      <text x="470" y="72" fontSize="12" fill="#17324a" fontWeight="600">Kamu di sini · {clamped}%</text>
-      <text x="635" y="62" fontSize="12" fill="#17324a" fontWeight="600">Puncak: {subject}</text>
-      <text x="635" y="78" fontSize="10" fill="#45657f">target</text>
+      <circle cx={markerX} cy={markerY} r="8" fill="#10263c" />
+      <circle cx={markerX} cy={markerY} r="2.6" fill="#ffffff" />
+      <g transform="translate(575 70)">
+        <line x1="0" y1="0" x2="0" y2="-30" stroke="#10263c" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M3 -30 H28 L19 -23 L28 -16 H3 Z" fill="#10263c" />
+      </g>
+      <text x="120" y="208" fontSize="12" fill="#17324a" fontWeight="600" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Base Camp · Dasar AI ✓</text>
+      <text x="270" y="163" fontSize="12" fill="#17324a" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Konsep Fundamental ✓</text>
+      <text x={Math.min(540, markerX + 16)} y={Math.min(120, Math.max(40, markerY - 16))} fontSize="12" fill="#17324a" fontWeight="600" stroke="#ffffff" strokeWidth="4" paintOrder="stroke">Kamu di sini · {clamped}%</text>
+      <text x="600" y="30" fontSize="12" fill="#17324a" fontWeight="600">Puncak: {subject}</text>
+      <text x="600" y="46" fontSize="10" fill="#45657f">target</text>
     </svg>
   </div>;
 }
 
-function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz }) {
-  const topics = Object.entries(progress.topics || {}).sort((a, b) => b[1].seen - a[1].seen);
+function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz, range }) {
+  const [topicFilter, setTopicFilter] = useState(() => profile?.interests?.[0] || 'all');
+  const topicsAll = Object.entries(progress.topics || {}).sort((a, b) => b[1].seen - a[1].seen);
+  const cutoffDays = range === 0 ? Infinity : Number(range || 7);
+  const topics = topicsAll.filter(([, v]) => {
+    if (!v.updatedAt) return true;
+    const ts = Date.parse(v.updatedAt);
+    if (!ts) return true;
+    return (Date.now() - ts) <= cutoffDays * 86400000;
+  });
   const subject = roadmap?.subject || profile?.interests?.[0] || 'Target belajar';
   const totalDays = roadmap?.plan?.length || 0;
   const currentDay = Number(roadmap?.currentDay || 1);
   const doneCount = roadmap ? [...new Set((roadmap.completed || []).map(Number))].filter(d => d < currentDay).length : 0;
   const pct = roadmap && totalDays ? Math.round(doneCount / totalDays * 100) : Math.min(100, Math.round((progress.xp || 0) / 500 * 100));
-  const levelName = progress.xp >= 500 ? 'Penjelajah lanjut' : progress.xp >= 150 ? 'Makin lancar' : progress.xp >= 40 ? 'Sudah jalan' : 'Baru mulai';
 
   return <div className="pageWrap">
     <div className="glassPanel progressPanel">
       <div className="progressHead">
         <div>
-          <h1>{roadmap ? 'Kamu sudah melewati ' + doneCount + ' hari dari ' + totalDays : 'Kamu sudah melewati ' + levelName}</h1>
-          <p className="mut">Ringkasan pemahaman dan perjalanan belajarmu.</p>
+          <h1>Kamu sudah melewati Base Camp</h1>
+          <p className="mut">Ringkasan pemahamanmu {range === 0 ? 'semua waktu' : range + ' hari terakhir'}</p>
         </div>
-        <span className="pill light"><Compass size={14} /> {subject}</span>
+        <select className="topicFilter" value={topicFilter} onChange={e => setTopicFilter(e.target.value)} aria-label="Topik">
+          {topicsAll.map(([t]) => <option key={t}>{t}</option>)}
+        </select>
       </div>
       <MountainArt pct={pct} subject={roadmap?.plan?.[totalDays - 1]?.title || subject} />
 
       <div className="statGrid">
         <div className="statCard"><b>{fmtMin(progress.totalStudyMinutes || 0)}</b><span>Waktu belajar</span></div>
-        <div className="statCard"><b>{progress.streakDays || 0} hari</b><span>Konsistensi</span></div>
+        <div className="statCard"><b>{Math.min(progress.streakDays || 0, 7)} dari 7 hari</b><span>Konsistensi jalur</span></div>
         <div className="statCard"><b>{accuracy}%</b><span>Akurasi kuis</span></div>
       </div>
 
@@ -454,15 +513,16 @@ function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz })
         <h3>Topik Belajar</h3>
         {roadmap && <span className="mut small">Hari {currentDay} dari {totalDays}</span>}
       </div>
-      {topics.length === 0 && <p className="mut">Belum ada kuis. Buka chat, ajak tutor membahas topik, lalu klik <b>Buat kuis</b> untuk mulai mencatat progres.</p>}
+      {topics.length === 0 && <p className="mut">Belum ada kuis di periode ini. Buka chat, ajak tutor membahas topik, lalu klik <b>Buat kuis</b> untuk mulai mencatat progres.</p>}
       <div className="topicList">
         {topics.map(([t, v]) => {
           const p = v.seen ? Math.round(v.correct / v.seen * 100) : 0;
-          return <div key={t} className="topicRow">
-            <div className="topicInfo"><b>{t}</b><span className="mut small">soal {v.seen} · benar {v.correct} · akurasi {p}%</span></div>
-            <div className="topicBar"><span style={{ width: p + '%' }} /></div>
-            <b className="topicPct">{p}%</b>
-            <button type="button" className="linkBtn" onClick={() => onQuiz(t)}>Uji <ArrowRight size={14} /></button>
+          const progressPct = Math.round(v.progress ?? p);
+          return <div key={t} className={'topicRow' + (t === topicFilter ? ' focus' : '')}>
+            <div className="topicInfo"><b>{t}</b><span className="mut small">· {fmtMin(v.minutes || 0)} · Akurasi kuis {p}%</span></div>
+            <div className="topicBar"><span style={{ width: progressPct + '%' }} /></div>
+            <b className="topicPct">{progressPct}%</b>
+            <button type="button" className="linkBtn" onClick={() => onQuiz(t)}>Buka <ArrowRight size={14} /></button>
           </div>;
         })}
       </div>
@@ -470,10 +530,38 @@ function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz })
         <div className="eyebrow">PERLU DIULANG</div>
         <ul className="mistakeList">{(progress.mistakes || []).slice(-6).reverse().map((m, i) => <li key={i}><b>{m.topic}:</b> {m.question}</li>)}</ul>
       </div>}
-      <div className="row" style={{ marginTop: 18 }}>
-        <button type="button" className="primary" onClick={() => setView('chat')}>Lanjut belajar <ArrowRight size={15} /></button>
-        <span className="mut small">{progress.xp || 0} XP · {(progress.badges || []).length} badge</span>
+    </div>
+  </div>;
+}
+
+function SavedMaterialsView({ progress, setProgress, setView, onQuiz }) {
+  const saved = [...(progress.saved || [])].reverse();
+  function remove(id) {
+    setProgress(prev => ({ ...prev, saved: (prev.saved || []).filter(s => s.id !== id) }));
+  }
+  return <div className="pageWrap">
+    <div className="glassPanel savedPanel">
+      <div className="cardHead">
+        <div><div className="eyebrow">Kumpulan</div><h1>Saved Materials</h1></div>
+        <span className="pill light"><Bookmark size={14} /> {saved.length} kuis</span>
       </div>
+      <p className="mut">Kuis yang sudah selesai tersimpan di perangkat ini. Latih lagi topik yang masih ingin kamu kuatkan.</p>
+      {saved.length === 0 ? <div className="emptyState">
+        <Bookmark size={24} />
+        <b>Belum ada kuis tersimpan</b>
+        <p className="mut small">Selesaikan kuis dari chat atau halaman Progres untuk menampilkannya di sini.</p>
+        <button type="button" className="primary" onClick={() => setView('chat')}>Ke Chat</button>
+      </div> : <div className="savedGrid">{saved.map(s => <div className="savedCard" key={s.id}>
+          <div className="savedTop"><span className="pill light">{s.total ? Math.round((s.score / s.total) * 100) : 0}%</span>
+            <button type="button" className="iconPlain" onClick={() => remove(s.id)} aria-label="Hapus kuis tersimpan"><X size={15} /></button>
+          </div>
+          <h3>{s.title || s.topic || 'Kuis'}</h3>
+          <p className="mut small">{s.topic} · {s.score}/{s.total} benar</p>
+          <div className="row savedFoot">
+            <button type="button" className="softBtn small" onClick={() => onQuiz(s.topic)}>Latih lagi</button>
+            <span className="mut tiny">{s.createdAt ? new Date(s.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span>
+          </div>
+        </div>)}</div>}
     </div>
   </div>;
 }
@@ -481,17 +569,54 @@ function ProgressView({ progress, profile, accuracy, roadmap, setView, onQuiz })
 /* ------------------------------------------------------------------ */
 /* Settings                                                           */
 /* ------------------------------------------------------------------ */
-function SettingsView({ settings, setSettings, activeProvider, setView, appVersion }) {
+function SettingsView({ settings, setSettings, activeProvider, setView, appVersion, providers, progress, convs, onOpenData }) {
   const [tab, setTab] = useState('umum');
+  const [draft, setDraft] = useState(() => ({
+    ...settings,
+    theme: settings.theme === 'dark' ? 'Gelap' : settings.theme === 'system' ? 'Sistem' : 'Terang',
+    background: settings.background === 'Senja' ? 'Senja' : settings.background === 'Samar' ? 'Samar' : 'Langit & Awan',
+    sound: settings.sound !== false,
+    autoSave: settings.autoSave !== false,
+    animations: settings.animations !== false,
+  }));
+  const [bgOpen, setBgOpen] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const update = patch => setDraft(d => ({ ...d, ...patch }));
+  const bgLabel = draft.background || 'Langit & Awan';
+  const bgOptions = [
+    { id: 'Langit & Awan', label: 'Langit & Awan' },
+    { id: 'Senja', label: 'Senja' },
+    { id: 'Samar', label: 'Samar' },
+  ];
+
+  function save() {
+    setSettings({
+      ...settings,
+      language: draft.language || 'id',
+      theme: draft.theme === 'Gelap' ? 'dark' : draft.theme === 'Sistem' ? 'system' : 'light',
+      background: draft.background || 'Langit & Awan',
+      autoContinue: draft.autoContinue !== false,
+      autoSave: draft.autoSave,
+      sound: draft.sound,
+      animations: draft.animations,
+    });
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 1800);
+  }
+
   const tabs = [
     { id: 'umum', label: 'Umum', icon: SettingsIcon },
     { id: 'provider', label: 'Penyedia AI', icon: Sparkles },
+    { id: 'tampilan', label: 'Tampilan', icon: SettingsIcon },
     { id: 'data', label: 'Data Lokal', icon: Database },
+    { id: 'pintasan', label: 'Pintasan', icon: Menu },
     { id: 'tentang', label: 'Tentang NORTH', icon: BookOpen },
   ];
+
   return <div className="settingsOuter">
     <button type="button" className="backPill" onClick={() => setView('chat')}><ArrowLeft size={15} /> Kembali ke Chat</button>
-    <div className="glassPanel settingsPanel">
+    <div className="settingsPanel">
       <aside className="settingsNav">
         <h2>Pengaturan</h2>
         {tabs.map(t => { const Icon = t.icon; return <button key={t.id} type="button" className={'settingsTab' + (tab === t.id ? ' on' : '')} onClick={() => setTab(t.id)}><Icon size={16} /> {t.label}</button>; })}
@@ -499,42 +624,109 @@ function SettingsView({ settings, setSettings, activeProvider, setView, appVersi
       <section className="settingsBody">
         {tab === 'umum' && <>
           <h2>Umum</h2>
-          <p className="mut">Atur bahasa, tampilan data, dan perilaku aplikasi.</p>
+          <p className="mut">Atur bahasa, tampilan, dan perilaku aplikasi.</p>
           <div className="settingRow"><span>Bahasa antarmuka</span>
-            <select value={settings.language || 'id'} onChange={e => setSettings(s => ({ ...s, language: e.target.value }))}>
+            <select value={draft.language || 'id'} onChange={e => update({ language: e.target.value })}>
               <option value="id">Bahasa Indonesia</option><option value="en">English</option>
             </select>
           </div>
-          <div className="settingRow"><span>Latar belakang</span><span className="row"><span className="pill light">Langit & Awan</span></span></div>
-          <label className="settingRow"><span>Riset Wikipedia untuk pertanyaan faktual terbaru</span>
-            <input type="checkbox" checked={settings.searchEnabled !== false} onChange={e => setSettings(s => ({ ...s, searchEnabled: e.target.checked }))} />
+          <div className="settingRow"><span>Tema tampilan</span>
+            <div className="segmented segmentedCompact">
+              {['Terang', 'Gelap', 'Sistem'].map(t => <button key={t} type="button" className={draft.theme === t ? 'on' : ''} onClick={() => update({ theme: t })}>{t}</button>)}
+            </div>
+          </div>
+          <div className="settingRow"><span>Latar belakang</span>
+            <span className="row" style={{ position: 'relative' }}>
+              <span className="pill light">{bgLabel}</span>
+              <button type="button" className="miniBtn" onClick={() => setBgOpen(o => !o)}>Ubah</button>
+              {bgOpen && <div className="pop bgPop">
+                {bgOptions.map(o => <button key={o.id} type="button" className={'pick' + (bgLabel === o.id ? ' on' : '')} onClick={() => { update({ background: o.id }); setBgOpen(false); }}>
+                  <span className={'dot' + (bgLabel === o.id ? ' live' : '')} /> {o.label}
+                </button>)}
+              </div>}
+            </span>
+          </div>
+          <label className="settingRow"><span>Lanjutkan percakapan terakhir saat dibuka</span>
+            <input type="checkbox" checked={draft.autoContinue !== false} onChange={e => update({ autoContinue: e.target.checked })} />
           </label>
-          <label className="settingRow"><span>Streaming jawaban saat provider mendukung</span>
-            <input type="checkbox" checked={settings.streamEnabled !== false} onChange={e => setSettings(s => ({ ...s, streamEnabled: e.target.checked }))} />
+          <label className="settingRow"><span>Simpan otomatis riwayat chat lokal</span>
+            <input type="checkbox" checked={draft.autoSave} onChange={e => update({ autoSave: e.target.checked })} />
           </label>
-          <label className="settingRow"><span>Lanjutkan percakapan terakhir saat aplikasi dibuka</span>
-            <input type="checkbox" checked={settings.autoContinue !== false} onChange={e => setSettings(s => ({ ...s, autoContinue: e.target.checked }))} />
+          <label className="settingRow"><span>Efek suara halus saat kuis selesai</span>
+            <input type="checkbox" checked={draft.sound} onChange={e => update({ sound: e.target.checked })} />
           </label>
-          <p className="mut tiny"><Lock size={12} /> Data tersimpan lokal di perangkat.</p>
         </>}
+
         {tab === 'provider' && <>
           <h2>Penyedia AI</h2>
           <p className="mut">BYOK — API key hanya di perangkat ini.</p>
           {activeProvider ? <div className="providerSummary"><span><b>{providerDisplayName(activeProvider)}</b><br /><span className="mut">{activeProvider.model || 'Model belum dipilih'}</span></span><span className="pill light">Aktif</span></div> : <p className="mut">Belum ada penyedia aktif.</p>}
           <button type="button" className="primary" onClick={() => setView('setup')}>Kelola penyedia & API key</button>
         </>}
+
+        {tab === 'tampilan' && <>
+          <h2>Tampilan</h2>
+          <p className="mut">Atur tampilan aplikasi agar nyaman dipakai.</p>
+          <div className="settingRow"><span>Tema tampilan</span>
+            <div className="segmented segmentedCompact">
+              {['Terang', 'Gelap', 'Sistem'].map(t => <button key={t} type="button" className={draft.theme === t ? 'on' : ''} onClick={() => update({ theme: t })}>{t}</button>)}
+            </div>
+          </div>
+          <div className="settingRow"><span>Latar belakang</span>
+            <span className="row" style={{ position: 'relative' }}>
+              <span className="pill light">{bgLabel}</span>
+              <button type="button" className="miniBtn" onClick={() => setBgOpen(o => !o)}>Ubah</button>
+              {bgOpen && <div className="pop bgPop">
+                {bgOptions.map(o => <button key={o.id} type="button" className={'pick' + (bgLabel === o.id ? ' on' : '')} onClick={() => { update({ background: o.id }); setBgOpen(false); }}>
+                  <span className={'dot' + (bgLabel === o.id ? ' live' : '')} /> {o.label}
+                </button>)}
+              </div>}
+            </span>
+          </div>
+          <label className="settingRow"><span>Animasi gerakan</span>
+            <input type="checkbox" checked={draft.animations} onChange={e => update({ animations: e.target.checked })} />
+          </label>
+          <p className="mut tiny" style={{ marginTop: 14 }}>Matikan animasi bila kamu lebih nyaman dengan UI statis atau perangkatkuat.</p>
+        </>}
+
         {tab === 'data' && <>
           <h2>Data Lokal</h2>
           <p className="mut">Chat, profil, progres, roadmap, penyedia, dan API key tersimpan di localStorage perangkat ini. Tidak ada server NORTH.</p>
-          <button type="button" className="primary" onClick={() => setView('data')}>Buka Data lokal</button>
+          <div className="dataGrid">
+            <section className="glassSoft"><h3><Database size={17} /> Penyedia</h3><p className="mut small">{providers.length} penyedia tersimpan</p></section>
+            <section className="glassSoft"><h3><BookOpen size={17} /> Percakapan</h3><p className="mut small">{convs.length} percakapan</p></section>
+            <section className="glassSoft"><h3><Compass size={17} /> Progres</h3><p className="mut small">{progress.xp || 0} XP · {progress.quizTotal || 0} soal</p></section>
+          </div>
+          <div className="row" style={{ marginTop: 16 }}>
+            <button type="button" className="primary" onClick={onOpenData}>Buka Data lokal</button>
+          </div>
         </>}
+
+        {tab === 'pintasan' && <>
+          <h2>Pintasan</h2>
+          <p className="mut">Kombinasi keyboard yang bisa dipakai di aplikasi.</p>
+          <div className="shortcutList">
+            <div className="shortcutRow"><span>Kirim pesan</span><span className="keys"><kbd>Ctrl</kbd><span className="plus">+</span><kbd>Enter</kbd></span></div>
+            <div className="shortcutRow"><span>Tutup modal / kembali ke chat</span><span className="keys"><kbd>Esc</kbd></span></div>
+            <div className="shortcutRow"><span>Fokus kolom pesan</span><span className="keys"><kbd>Ctrl</kbd><span className="plus">+</span><kbd>K</kbd></span></div>
+          </div>
+          <p className="mut tiny" style={{ marginTop: 14 }}>Di macOS, gunakan ⌘ sebagai pengganti Ctrl.</p>
+        </>}
+
         {tab === 'tentang' && <>
           <h2>Tentang NORTH</h2>
           <p className="mut">NORTH v{appVersion} — tutor belajar pribadi dengan renderer Markdown + LaTeX, kuis slide interaktif, dan roadmap belajar tersimpan. Dibangun dengan Tauri + React + Vite + Rust.</p>
-          <p className="mut small">Lisensi MIT · <a href="https://github.com/Al-Ghifari-ai/NORTH" target="_blank" rel="noreferrer">github.com/Al-Ghifari-ai/NORTH</a></p>
+          <div className="glassSoft" style={{ marginTop: 14 }}>
+            <p><b>Lisensi</b> <span className="mut">MIT</span></p>
+            <p style={{ marginTop: 6 }}><b>Kode</b> <a href="https://github.com/Al-Ghifari-ai/NORTH" target="_blank" rel="noreferrer">github.com/Al-Ghifari-ai/NORTH</a></p>
+          </div>
         </>}
-        <div className="row" style={{ marginTop: 18 }}>
-          <button type="button" className="primary" onClick={() => setView('chat')}><Check size={15} /> Selesai</button>
+
+        <div className="settingsFoot">
+          <span className="mut tiny"><Lock size={12} /> Data tersimpan lokal di perangkat.</span>
+          <button type="button" className="primary" onClick={save}>
+            {savedFlash ? <><Check size={15} /> Tersimpan</> : <><Save size={15} /> Simpan</>}
+          </button>
         </div>
       </section>
     </div>
@@ -604,6 +796,9 @@ export default function App() {
   const [roadmaps, setRoadmaps] = useState(() => store.getRoadmaps());
   const [progress, setProgress] = useState(() => ({ ...defaultProgress(), ...store.getProgress() }));
   const [settings, setSettings] = useState(() => store.getSettings());
+  const [profileDraft, setProfileDraft] = useState(() => profile ? profileDraftFrom(profile) : null);
+  const [range, setRange] = useState(7);
+  const [systemDark, setSystemDark] = useState(false);
   const [view, setView] = useState(() => (store.getProfile() && store.getProviders().length > 0) ? 'chat' : 'welcome');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -630,15 +825,40 @@ export default function App() {
   useEffect(() => { store.setProviders(providers); }, [providers]);
   useEffect(() => { if (activeId) store.setActiveProviderId(activeId); }, [activeId]);
   useEffect(() => { store.setProfile(profile); }, [profile]);
-  useEffect(() => { store.setConversations(convs); }, [convs]);
+  useEffect(() => { if (settings.autoSave !== false) store.setConversations(convs); }, [convs, settings.autoSave]);
   useEffect(() => { if (activeConvId) store.setActiveConvId(activeConvId); }, [activeConvId]);
   useEffect(() => { store.setRoadmaps(roadmaps); }, [roadmaps]);
   useEffect(() => { store.setProgress(progress); }, [progress]);
   useEffect(() => { store.setSettings(settings); }, [settings]);
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    const el = document.querySelector('.app');
+    if (!el) return;
+    const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
+    el.classList.toggle('dark', dark);
+    el.classList.toggle('no-anim', settings.animations === false);
+    el.dataset.bg = settings.background === 'Senja' ? 'sunset' : settings.background === 'Samar' ? 'minimal' : 'sky';
+  }, [settings.theme, settings.background, settings.animations, systemDark]);
   useEffect(() => { if (!activeConvId && convs[0]) setActiveConvId(convs[0].id); }, [convs, activeConvId]);
   useEffect(() => { if (activeProvider && !activeId) setActiveId(activeProvider.id); }, [activeProvider, activeId]);
   useEffect(() => { const el = scrollRef.current; if (el) el.scrollTop = el.scrollHeight; }, [activeConv?.messages?.length, view, busy, activeConv?.messages?.[activeConv?.messages?.length - 1]?.content]);
   useEffect(() => { if (notice) { const t = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(t); } }, [notice]);
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (view === 'chat') { e.preventDefault(); inputRef.current?.focus(); }
+      }
+      if (e.key === 'Escape' && (view === 'settings' || view === 'setup' || view === 'saved')) setView('chat');
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [view]);
   useEffect(() => {
     if (!busy) { setBusyElapsed(0); return undefined; }
     if (!busyStartedAt) setBusyStartedAt(Date.now());
@@ -882,20 +1102,31 @@ export default function App() {
     patchMessage(convId, msgIndex, m => m.quiz ? { ...m, quiz: { ...m.quiz, progress: { index, answers } } } : m);
   }
 
-  function completeQuiz(convId, msgIndex, quiz, answers) {
+  function completeQuiz(convId, msgIndex, quiz, answers, elapsedMs = 0) {
     const key = convId + ':' + msgIndex;
     if (scoringRef.current.has(key)) return;
     scoringRef.current.add(key);
     patchMessage(convId, msgIndex, m => m.quiz ? { ...m, quiz: { ...m.quiz, done: true, scored: true, progress: { index: m.quiz.progress?.index ?? 0, answers } } } : m);
+    const minutes = Math.max(0, Math.round((elapsedMs || 0) / 60000));
+    const correctCount = quiz.questions.filter((q, i) => answers[i] === q.correctIndex).length;
     setProgress(prev => {
-      let p = { ...prev, xp: prev.xp || 0, quizTotal: prev.quizTotal || 0, quizCorrect: prev.quizCorrect || 0, topics: { ...(prev.topics || {}) }, mistakes: [...(prev.mistakes || [])] };
+      let p = { ...prev, xp: prev.xp || 0, quizTotal: prev.quizTotal || 0, quizCorrect: prev.quizCorrect || 0, topics: { ...(prev.topics || {}) }, mistakes: [...(prev.mistakes || [])], saved: [...(prev.saved || [])] };
       quiz.questions.forEach((q, i) => {
         const ok = answers[i] === q.correctIndex;
         p.quizTotal += 1;
         if (ok) { p.quizCorrect += 1; p.xp += 10; } else { p.xp += 2; p.mistakes.push({ question: q.question, topic: q.topic || quiz.topic || 'Umum', at: Date.now() }); p.mistakes = p.mistakes.slice(-50); }
-        const t = p.topics[q.topic || quiz.topic || 'Umum'] || { seen: 0, correct: 0 };
-        t.seen += 1; if (ok) t.correct += 1; p.topics[q.topic || quiz.topic || 'Umum'] = t;
+        const topic = q.topic || quiz.topic || 'Umum';
+        const t = p.topics[topic] || { seen: 0, correct: 0 };
+        t.seen += 1;
+        if (ok) t.correct += 1;
+        t.minutes = (t.minutes || 0) + minutes;
+        t.updatedAt = new Date().toISOString();
+        const acc = Math.round((t.correct / t.seen) * 100);
+        t.progress = Math.round((t.progress ?? acc) * 0.35 + acc * 0.65);
+        p.topics[topic] = t;
       });
+      p.saved.push({ id: uid(), title: quiz.title, topic: quiz.topic, score: correctCount, total: quiz.questions.length, createdAt: Date.now() });
+      if (p.saved.length > 50) p.saved = p.saved.slice(-50);
       p = touchStudy(p, today());
       const acc = p.quizTotal ? p.quizCorrect / p.quizTotal : 0;
       const badges = new Set(p.badges || []);
@@ -906,6 +1137,7 @@ export default function App() {
       p.badges = [...badges];
       return p;
     });
+    if (settings.sound !== false) playChime();
     setNotice('Hasil kuis tersimpan. +XP masuk ke progres.');
   }
 
@@ -930,8 +1162,29 @@ export default function App() {
   }
   function selectConv(id) { setActiveConvId(id); setView('chat'); }
 
+  function saveProfileDraft() {
+    if (!profileDraft) return;
+    const next = {
+      ...profile,
+      ...profileDraft,
+      interests: profileDraft.interests || [],
+      interests2: [],
+      style: profileDraft.style,
+      pace: profileDraft.pace,
+      checkUnderstanding: profileDraft.checkUnderstanding,
+      analogies: profileDraft.analogies,
+      language: profileDraft.language,
+      custom: profileDraft.custom?.trim() || undefined,
+      depth: profileDraft.style === 'Ringkas' ? 'Ringkas & praktis' : profileDraft.style === 'Mendalam' ? 'Mendalam — detail & mekanisme' : 'Seimbang — paham konsep + contoh',
+    };
+    setProfile(next);
+    setProfileDraft(profileDraftFrom(next));
+    setSettings(s => ({ ...s, language: next.language || 'id' }));
+    setNotice('Profil belajar dan preferensi tersimpan.');
+  }
+
   const accuracy = progress.quizTotal ? Math.round(100 * progress.quizCorrect / progress.quizTotal) : 0;
-  const headerTitle = view === 'chat' ? 'NORTH — Tutor Belajar Pribadi' : view === 'profile' || view === 'onboarding' ? 'NORTH — Profil Belajar' : view === 'progress' ? 'NORTH — Progres Belajar' : view === 'setup' ? 'NORTH — Penyedia AI' : view === 'settings' ? 'NORTH — Pengaturan' : view === 'data' ? 'NORTH — Data Lokal' : 'NORTH';
+  const headerTitle = view === 'chat' ? 'NORTH — ' + (activeConv?.title || 'Tutor Belajar Pribadi') : view === 'profile' || view === 'onboarding' ? 'NORTH — Profil Belajar' : view === 'progress' ? 'NORTH — Progres Belajar' : view === 'setup' ? 'NORTH — Penyedia AI' : view === 'settings' ? 'NORTH — Pengaturan' : view === 'data' ? 'NORTH — Data Lokal' : 'NORTH';
   const activeMessages = activeConv?.messages || [];
   const lastMsg = activeMessages[activeMessages.length - 1];
   const showNextOptions = view === 'chat' && activeProvider && lastMsg && lastMsg.role === 'assistant' && !lastMsg.quiz && !lastMsg.streaming && !busy && String(lastMsg.content || '').trim().length > 0;
@@ -958,29 +1211,39 @@ export default function App() {
         {!showSidebar && <button type="button" className="iconBtn glassBtn" onClick={() => setShowSidebar(true)} aria-label="Buka menu"><Menu size={18} /></button>}
         <strong className="topTitle">{headerTitle}</strong>
         <span className="grow" />
-        {activeProvider && <div className="providerPopWrap" style={{ position: 'relative' }}>
-          <button type="button" className="providerPill" onClick={() => setShowModels(s => !s)}>
-            <Sparkles size={15} /> <b>{providerDisplayName(activeProvider)}</b>
-            <span className="mut">· {activeProvider.model ? shortModel(activeProvider.model) : 'pilih model'}</span>
-            <ChevronDown size={14} />
-          </button>
-          {showModels && <div className="pop providerPop">
-            {providers.map(p => <div key={p.id}>
-              <button type="button" className={'pick' + (p.id === activeProvider.id ? ' on' : '')} onClick={() => { setActiveId(p.id); setShowModels(false); }}>
-                <span className={'dot' + (p.id === activeProvider.id ? ' live' : '')} />
-                <div><b>{providerDisplayName(p)}</b><div className="mut tiny">{p.model || (isCustomProvider(p) ? 'Pilih model di Penyedia AI' : 'Model otomatis dari provider')}</div></div>
-              </button>
-              {isCustomProvider(p) && p.models?.length > 0 && p.id === activeProvider.id && <div style={{ padding: '0 12px 8px' }}>
-                <select className="glassInput small" style={{ width: '100%' }} value={p.model || ''} onChange={e => setProviders(prev => prev.map(x => x.id === p.id ? { ...x, model: e.target.value } : x))} onClick={e => e.stopPropagation()}>
-                  <option value="">— Pilih model —</option>
-                  {p.models.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </div>}
-            </div>)}
-            <button type="button" className="pick" onClick={() => { setShowModels(false); setView('setup'); }}><Plus size={15} /> Kelola penyedia…</button>
+        {view === 'profile' ? (
+          <div className="headerActions">
+            <button type="button" className="softBtn" onClick={() => setView('onboarding')}><RotateCcw size={15} /> Ulangi Onboarding</button>
+            <button type="button" className="primary" onClick={saveProfileDraft}><Check size={15} /> Simpan</button>
+          </div>
+        ) : (<>
+          {view === 'progress' && <button type="button" className="providerPill rangePill" onClick={() => setRange(r => r === 7 ? 30 : r === 30 ? 0 : 7)}>
+            <CalendarDays size={15} /> {range === 0 ? 'Semua waktu' : range + ' Hari Terakhir'} <ChevronDown size={14} />
+          </button>}
+          {activeProvider && <div className="providerPopWrap" style={{ position: 'relative' }}>
+            <button type="button" className="providerPill" onClick={() => setShowModels(s => !s)}>
+              <Sparkles size={15} /> <b>{providerDisplayName(activeProvider)}</b>
+              <span className="mut">· {activeProvider.model ? shortModel(activeProvider.model) : 'Bebas'}</span>
+              <ChevronDown size={14} />
+            </button>
+            {showModels && <div className="pop providerPop">
+              {providers.map(p => <div key={p.id}>
+                <button type="button" className={'pick' + (p.id === activeProvider.id ? ' on' : '')} onClick={() => { setActiveId(p.id); setShowModels(false); }}>
+                  <span className={'dot' + (p.id === activeProvider.id ? ' live' : '')} />
+                  <div><b>{providerDisplayName(p)}</b><div className="mut tiny">{p.model || (isCustomProvider(p) ? 'Pilih model di Penyedia AI' : 'Model otomatis dari provider')}</div></div>
+                </button>
+                {isCustomProvider(p) && p.models?.length > 0 && p.id === activeProvider.id && <div style={{ padding: '0 12px 8px' }}>
+                  <select className="glassInput small" style={{ width: '100%' }} value={p.model || ''} onChange={e => setProviders(prev => prev.map(x => x.id === p.id ? { ...x, model: e.target.value } : x))} onClick={e => e.stopPropagation()}>
+                    <option value="">— Pilih model —</option>
+                    {p.models.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>}
+              </div>)}
+              <button type="button" className="pick" onClick={() => { setShowModels(false); setView('setup'); }}><Plus size={15} /> Kelola penyedia…</button>
+            </div>}
           </div>}
-        </div>}
-        {activeProvider && <button type="button" className="quizTopBtn" onClick={() => startQuiz('')} disabled={quizBusy || busy}><SquarePen size={15} /> {quizBusy ? 'Menyiapkan…' : 'Buat Kuis'}</button>}
+          {activeProvider && <button type="button" className="quizTopBtn" onClick={() => startQuiz('')} disabled={quizBusy || busy}><Plus size={15} /> <SquarePen size={15} /> {quizBusy ? 'Menyiapkan…' : 'Buat Kuis'}</button>}
+        </>)}
       </header>
 
       {err && <div className="banner err" role="alert"><span>{err}</span><button type="button" className="linkBtn" onClick={() => setErr('')}>Tutup</button></div>}
@@ -994,13 +1257,15 @@ export default function App() {
           else setView('setup');
         }} />}
 
-        {view === 'onboarding' && <Onboarding profile={profile} setProfile={(p) => { setProfile(p); setNotice('Profil belajar tersimpan.'); }} onDone={() => { setShowSidebar(true); setView('chat'); }} />}
+        {view === 'onboarding' && <Onboarding profile={profile} setProfile={(p) => { setProfile(p); setProfileDraft(profileDraftFrom(p)); setNotice('Profil belajar tersimpan.'); }} onDone={(final) => { setProfile(final); setProfileDraft(profileDraftFrom(final)); setShowSidebar(true); setView('chat'); }} />}
 
-        {view === 'profile' && <ProfileView profile={profile} setProfile={setProfile} settings={settings} setSettings={setSettings} setView={setView} setNotice={setNotice} />}
+        {view === 'profile' && <ProfileView draft={profileDraft} setDraft={setProfileDraft} settings={settings} setSettings={setSettings} setView={setView} setNotice={setNotice} />}
 
-        {view === 'settings' && <SettingsView settings={settings} setSettings={setSettings} activeProvider={activeProvider} setView={setView} appVersion={appVersion} />}
+        {view === 'settings' && <SettingsView settings={settings} setSettings={setSettings} activeProvider={activeProvider} setView={setView} appVersion={appVersion} providers={providers} progress={progress} convs={convs} onOpenData={() => setView('data')} />}
 
-        {view === 'progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} roadmap={activeRoadmap} setView={setView} onQuiz={(topic) => { setView('chat'); startQuiz(topic); }} />}
+        {view === 'progress' && <ProgressView progress={progress} profile={profile} accuracy={accuracy} roadmap={activeRoadmap} setView={setView} onQuiz={(topic) => { setView('chat'); startQuiz(topic); }} range={range} />}
+
+        {view === 'saved' && <SavedMaterialsView progress={progress} setProgress={setProgress} setView={setView} onQuiz={(topic) => { setView('chat'); startQuiz(topic); }} />}
 
         {view === 'data' && <DataView progress={progress} setProgress={setProgress} providers={providers} setProviders={setProviders} setNotice={setNotice} setErr={setErr} setView={setView} />}
 
@@ -1033,7 +1298,7 @@ export default function App() {
                   {m.quiz
                     ? <QuizCard quiz={m.quiz}
                         onProgress={(quiz, answers, index) => updateQuizProgress(activeConv.id, i, quiz, answers, index)}
-                        onComplete={(quiz, answers) => completeQuiz(activeConv.id, i, quiz, answers)} />
+                        onComplete={(quiz, answers, elapsedMs) => completeQuiz(activeConv.id, i, quiz, answers, elapsedMs)} />
                     : m.streaming
                       ? <><Markdown text={m.content || ''} />{!m.content && <span className="typingDots"><i /><i /><i /></span>}</>
                       : <><div className="aiLabel"><img src="/logo.png" alt="" width="18" height="18" onError={e => { e.currentTarget.style.display = 'none'; }} /> <b>NORTH · Tutor AI</b></div><Markdown text={m.content || '(kosong)'} /></>}
@@ -1060,7 +1325,7 @@ export default function App() {
         </>}
       </div>
 
-      {view === 'chat' && activeProvider && profile && <form className="comp" onSubmit={e => { e.preventDefault(); sendChat(); }}>
+      {view === 'chat' && activeProvider && profile && <form className="comp" onSubmit={e => { e.preventDefault(); sendChat(); }} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); } }}>
         <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} placeholder="Tanya NORTH apa saja..." aria-label="Pesan untuk NORTH" />
         <button type="submit" className="sendBtn" disabled={busy || quizBusy || !input.trim()} aria-label="Kirim"><Send size={18} /></button>
       </form>}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import Markdown from './markdown.jsx';
 
@@ -29,6 +29,7 @@ export default function QuizCard({ quiz, onProgress, onComplete }) {
   const [index, setIndex] = useState(savedIndex);
   const [showResult, setShowResult] = useState(Boolean(quiz.done));
   const [collapsed, setCollapsed] = useState(Boolean(quiz.done));
+  const startedAt = useRef(Date.now());
 
   const q = quiz.questions[index];
   const answeredHere = answers[index] !== undefined;
@@ -48,7 +49,7 @@ export default function QuizCard({ quiz, onProgress, onComplete }) {
       onProgress && onProgress(quiz, answers, nextIndex);
     } else {
       setShowResult(true);
-      onComplete && onComplete(quiz, answers);
+      onComplete && onComplete(quiz, answers, Date.now() - startedAt.current);
     }
   }
 

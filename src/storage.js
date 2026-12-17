@@ -84,7 +84,7 @@ export const store = {
 };
 
 export function defaultProgress(){
-  return { xp:0, streakDays:0, lastStudyDate:null, totalStudyMinutes:0, quizTotal:0, quizCorrect:0, topics:{}, mistakes:[], badges:[], dailyGoalMinutes:60 };
+  return { xp:0, streakDays:0, lastStudyDate:null, totalStudyMinutes:0, quizTotal:0, quizCorrect:0, topics:{}, mistakes:[], badges:[], saved:[], dailyGoalMinutes:60 };
 }
 
 export function touchStudy(progress, dateStr){
