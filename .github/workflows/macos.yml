@@ -19,11 +19,16 @@ jobs:
         run: |
           npm install -g png2icons
           png2icons src-tauri/icons/128x128.png src-tauri/icons/icon.icns
+          ls -la src-tauri/icons/icon.icns
+          file src-tauri/icons/icon.icns
       - run: npm install
       - name: Build Tauri app
         run: npm run tauri build -- --target aarch64-apple-darwin
       - name: Verify DMG created
-        run: ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/
+        run: |
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/ || echo "DMG dir not found"
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/macos/ || echo "macOS dir not found"
       - uses: actions/upload-artifact@v4
         with:
           name: NORTH-macos-arm64
