@@ -15,20 +15,23 @@ jobs:
           targets: aarch64-apple-darwin
       - name: Install Rust target
         run: rustup target add aarch64-apple-darwin
-      - name: Generate icon.icns using png2icons
+      - name: Install png2icons
+        run: npm install -g png2icons
+      - name: Generate icon.icns
         run: |
-          npm install -g png2icons
           png2icons src-tauri/icons/128x128.png src-tauri/icons/icon.icns
           ls -la src-tauri/icons/icon.icns
           file src-tauri/icons/icon.icns
+      - name: Verify icons exist
+        run: |
+          ls -la src-tauri/icons/
       - run: npm install
       - name: Build Tauri app
         run: npm run tauri build -- --target aarch64-apple-darwin
-      - name: Verify DMG created
+      - name: List bundle output
         run: |
-          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/
-          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/ || echo "DMG dir not found"
-          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/macos/ || echo "macOS dir not found"
+          find src-tauri/target/aarch64-apple-darwin/release/bundle -type f -name "*.dmg" -o -name "*.app" | head -20
+          ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/ || true
       - uses: actions/upload-artifact@v4
         with:
           name: NORTH-macos-arm64
