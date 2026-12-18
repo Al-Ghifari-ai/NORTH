@@ -645,41 +645,6 @@ async fn cli_check_status(cli_kind: String) -> Result<CliStatusResult, String> {
                     ];
                 }
             }
-            "claudecode" => {
-                let mut args: Vec<String> = vec![
-                    "-p".to_string(),
-                    "--no-session-persistence".to_string(),
-                ];
-                if !chosen_model.is_empty() {
-                    args.push("--model".to_string());
-                    args.push(chosen_model);
-                }
-                args.push(prompt);
-
-                let out = build_silent_command(&bin, &args)
-                    .output()
-                    .map_err(|e| format!("Gagal memanggil Claude Code CLI: {e}"))?;
-
-                if !out.status.success() {
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    let out_s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                    let msg = if !err.is_empty() { err } else { out_s };
-                    return Err(format!(
-                        "Claude Code: {}",
-                        if msg.is_empty() {
-                            "Permintaan gagal. Pastikan sudah login akun Claude Pro/Max.".to_string()
-                        } else {
-                            msg.chars().take(260).collect::<String>()
-                        }
-                    ));
-                }
-
-                let reply = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if reply.is_empty() {
-                    return Err("Claude Code tidak mengembalikan teks jawaban.".to_string());
-                }
-                Ok(reply)
-            }
             "commandcode" => {
                 let has_auth_file = user_home_dir()
                     .map(|h| h.join(".commandcode").join("auth.json").is_file())
@@ -824,6 +789,41 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                 let reply = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 if reply.is_empty() {
                     return Err("OpenCode tidak mengembalikan teks jawaban.".to_string());
+                }
+                Ok(reply)
+            }
+            "claudecode" => {
+                let mut args: Vec<String> = vec![
+                    "-p".to_string(),
+                    "--no-session-persistence".to_string(),
+                ];
+                if !chosen_model.is_empty() {
+                    args.push("--model".to_string());
+                    args.push(chosen_model);
+                }
+                args.push(prompt);
+
+                let out = build_silent_command(&bin, &args)
+                    .output()
+                    .map_err(|e| format!("Gagal memanggil Claude Code CLI: {e}"))?;
+
+                if !out.status.success() {
+                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                    let out_s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    let msg = if !err.is_empty() { err } else { out_s };
+                    return Err(format!(
+                        "Claude Code: {}",
+                        if msg.is_empty() {
+                            "Permintaan gagal. Pastikan sudah login akun Claude Pro/Max.".to_string()
+                        } else {
+                            msg.chars().take(260).collect::<String>()
+                        }
+                    ));
+                }
+
+                let reply = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if reply.is_empty() {
+                    return Err("Claude Code tidak mengembalikan teks jawaban.".to_string());
                 }
                 Ok(reply)
             }
