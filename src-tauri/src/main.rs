@@ -1440,7 +1440,8 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                         let lower = e.to_lowercase();
                         let reset_hint = if let Some(idx) = lower.find("try again at ") {
                             e[idx + 13..]
-                                .split(['.', '\n'])
+                                .split(['.', '
+'])
                                 .next()
                                 .unwrap_or("")
                                 .trim()
@@ -1783,6 +1784,8 @@ async fn cli_get_usage(cli_kind: String, passive: Option<bool>) -> Result<CliUsa
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             http_request,
             check_app_update,

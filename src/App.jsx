@@ -34,6 +34,12 @@ import {
   Edit3,
   Camera,
   Globe,
+  RotateCw,
+  Square,
+  Paperclip,
+  Image as ImageIcon,
+  FileText,
+  FolderOpen,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
@@ -45,7 +51,7 @@ import {
   extractOffTopic,
   buildOnboardingAnalysisPrompt,
 } from './prompts.js';
-import { LANGUAGES, getLangCode, t, getOnboardingSteps, getOffTopicReminders } from './i18n.js';
+import { LANGUAGES, getLangCode, t, getOnboardingSteps, getOffTopicReminders, translateProfileValue } from './i18n.js';
 import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
@@ -176,11 +182,11 @@ const ONBOARDING_STEPS = [
 ];
 
 const TUTOR_MODES = [
-  { id: 'free', key: 'modeFree' },
-  { id: 'socratic', key: 'modeSocratic' },
+  { id: 'practice', key: 'modePractice' },
   { id: 'stepByStep', key: 'modeStepByStep' },
   { id: 'concise', key: 'modeConcise' },
   { id: 'analogy', key: 'modeAnalogy' },
+  { id: 'deepResearch', key: 'modeDeepResearch' },
 ];
 const AVATAR_COLORS = ['#1d4ed8', '#0f766e', '#7c3aed', '#be185d', '#b45309', '#0f172a'];
 
@@ -310,6 +316,13 @@ export default function App() {
   const lastStudyTouchRef = useRef(Date.now());
   const quizStartTimeRef = useRef(null);
   const lastReminderIdxRef = useRef(-1);
+  const activeReqIdRef = useRef(0);
+  const [attachments, setAttachments] = useState([]);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
+  const imageInputRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const folderInputRef = useRef(null);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -802,19 +815,121 @@ export default function App() {
         ),
       }));
     } catch (err) {
+      if (activeReqIdRef.current !== reqId) return;
       setChatError(formatRuntimeAiError(err));
     } finally {
-      setIsSending(false);
+      if (activeReqIdRef.current === reqId) {
+        setIsSending(false);
+      }
     }
   }
 
   function handleOpenTopicAutoStart(topicName) {
     const clean = topicName || 'Artificial Intelligence';
+    const norm = clean.toLowerCase();
+    // Resume existing conversation for this topic instead of starting over!
+    const existing = (state.conversations || []).find(
+      (c) =>
+        !c.isQuiz &&
+        (c.messages || []).length > 0 &&
+        ((c.topic || '').toLowerCase() === norm || (c.title || '').toLowerCase().includes(norm))
+    );
+    if (existing) {
+      updateState({ screen: 'app', activeTab: 'chat', activeConversationId: existing.id });
+      return;
+    }
     runAutoPromptInNewConv({
       topicName: clean,
       title: clean,
       userPromptText: `${t(lang, 'topicAutoStartPrompt')} ${clean}`,
     });
+  }
+
+  function handleStopGeneration() {
+    activeReqIdRef.current += 1;
+    setIsSending(false);
+    showToast?.(t(lang, 'stoppedByUser'));
+  }
+
+  async function handleAttachImages(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    setAttachMenuOpen(false);
+    for (const file of files.slice(0, 4)) {
+      if (!file.type.startsWith('image/')) continue;
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 1280;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.84));
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+      setAttachments((prev) => [
+        ...prev,
+        { id: `att-${Date.now()}-${Math.random()}`, kind: 'image', name: file.name, dataUrl },
+      ]);
+    }
+  }
+
+  async function handleAttachFiles(e, isFolder = false) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    setAttachMenuOpen(false);
+    if (!files.length) return;
+
+    if (isFolder) {
+      const folderName = (files[0].webkitRelativePath || files[0].name).split('/')[0] || 'Folder';
+      const chunks = [];
+      for (const f of files.slice(0, 12)) {
+        if (f.size > 200_000) continue;
+        try {
+          const txt = await f.text();
+          if (txt && !txt.includes('\u0000')) {
+            chunks.push(`--- ${f.webkitRelativePath || f.name} ---\n${txt.slice(0, 3000)}`);
+          }
+        } catch {
+          // skip binary files
+        }
+      }
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: `att-${Date.now()}-${Math.random()}`,
+          kind: 'folder',
+          name: `${folderName} (${files.length} file)`,
+          textContent: chunks.join('\n\n').slice(0, 16000) || `Folder ${folderName} (${files.length} files)`,
+        },
+      ]);
+      return;
+    }
+
+    for (const file of files.slice(0, 4)) {
+      let textContent = '';
+      try {
+        const raw = await file.text();
+        if (raw && !raw.includes('\u0000')) {
+          textContent = raw.slice(0, 12000);
+        } else {
+          textContent = `[Binary file attached: ${file.name} (${Math.round(file.size / 1024)} KB)]`;
+        }
+      } catch {
+        textContent = `[File attached: ${file.name}]`;
+      }
+      setAttachments((prev) => [
+        ...prev,
+        { id: `att-${Date.now()}-${Math.random()}`, kind: 'file', name: file.name, textContent },
+      ]);
+    }
   }
 
   function handleFinishOnboardingAndAnalyze() {
@@ -933,12 +1048,28 @@ export default function App() {
     setIsMakingQuiz(false);
   }
 
+  async function handleRetryAiMessage(targetMsgId = null) {
+    if (isSending || !activeConv) return;
+    const msgs = activeConv.messages || [];
+    let trimmedHistory = msgs;
+    if (targetMsgId) {
+      const idx = msgs.findIndex((m) => m.id === targetMsgId);
+      if (idx > 0) trimmedHistory = msgs.slice(0, idx);
+    } else if (msgs.length > 0 && msgs[msgs.length - 1].role === 'assistant') {
+      trimmedHistory = msgs.slice(0, -1);
+    }
+    const lastUser = [...trimmedHistory].reverse().find((m) => m.role === 'user');
+    if (!lastUser) return;
+    await executeAiTurn(activeConv.id, activeConv.topic || state.profile.topics[0] || 'Artificial Intelligence', trimmedHistory, lastUser.content);
+  }
+
   async function handleSendMessage(e) {
     e?.preventDefault();
     const text = composerText.trim();
-    if (!text || isSending) return;
+    const curAtts = [...attachments];
+    if ((!text && curAtts.length === 0) || isSending) return;
 
-    if (/^buat(?:kan)?\s+kuis\b/i.test(text)) {
+    if (text && /^buat(?:kan)?\s+kuis\b/i.test(text)) {
       const m = text.match(/tentang\s+(.+?)[.?!]?$/i);
       setComposerText('');
       await handleStartQuiz(m ? m[1].trim() : activeConv?.topic || 'Fotosintesis');
@@ -946,14 +1077,26 @@ export default function App() {
     }
 
     setComposerText('');
+    setAttachments([]);
     setChatError('');
 
     const convId = activeConv.id;
     const convTopic = activeConv.topic || state.profile.topics[0] || 'Artificial Intelligence';
+    const attTextBlocks = curAtts
+      .filter((a) => a.textContent)
+      .map((a) => `[Lampiran ${a.kind}: ${a.name}]\n${a.textContent}`)
+      .join('\n\n');
+    const displayContent = text || curAtts.map((a) => a.name).join(', ');
+    const fullPromptContent = attTextBlocks
+      ? `${displayContent}\n\n${attTextBlocks}`
+      : displayContent;
+
     const userMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
-      content: text,
+      content: displayContent,
+      fullContent: fullPromptContent,
+      attachments: curAtts.map((a) => ({ id: a.id, kind: a.kind, name: a.name, dataUrl: a.dataUrl })),
       timestamp: Date.now(),
     };
 
@@ -974,8 +1117,19 @@ export default function App() {
       ),
     }));
 
+    await executeAiTurn(convId, convTopic, nextHistory, displayContent);
+  }
+
+  async function executeAiTurn(convId, convTopic, nextHistory, text) {
+    const reqId = ++activeReqIdRef.current;
+    setChatError('');
     setIsSending(true);
     try {
+      const apiMessages = nextHistory.slice(-12).map((m) => ({
+        role: m.role,
+        content: m.fullContent || m.content,
+        attachments: m.attachments,
+      }));
       const rawReply = await callAI({
         providerId: state.providerId,
         apiKey: activeApiKey,
@@ -989,8 +1143,9 @@ export default function App() {
           state.reasoningEffort,
           lang
         ),
-        messages: nextHistory.slice(-12),
+        messages: apiMessages,
       });
+      if (activeReqIdRef.current !== reqId) return;
 
       const { text: replyAfterOffTopic, isOffTopic } = extractOffTopic(rawReply, text, convTopic);
       const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyAfterOffTopic, convTopic);
@@ -1977,34 +2132,17 @@ export default function App() {
             )}
 
             {settingsTab === 'provider' && (
-              <>
-                <h3 className="settings-panel-title">{t(lang, 'providerTitle')}</h3>
-                <p className="settings-panel-sub">
-                  {activeProvider.name} · <strong>{activeModel || 'Auto'}</strong>
-                  {detectedForProvider.length > 0 ? ` (${detectedForProvider.length} model)` : ''}
-                </p>
-                <div className="settings-row">
-                  <span>Deteksi model otomatis</span>
-                  <button
-                    type="button"
-                    className="btn-glass-sm"
-                    disabled={modelRefreshing}
-                    onClick={handleRefreshModels}
-                  >
-                    {modelRefreshing ? '...' : 'Refresh Model'}
-                  </button>
-                </div>
-                <div className="settings-row">
-                  <span>{t(lang, 'changeProviderLabel')}</span>
-                  <button
-                    type="button"
-                    className="btn-dark-solid"
-                    onClick={() => updateState({ screen: 'app', activeTab: 'providers' })}
-                  >
-                    {t(lang, 'openProviderBtn')}
-                  </button>
-                </div>
-              </>
+              <div className="settings-providers-embed">
+                <ProvidersHub
+                  lang={lang}
+                  state={state}
+                  activeProvider={activeProvider}
+                  activeModel={activeModel}
+                  updateState={updateState}
+                  applyResolvedModels={applyResolvedModels}
+                  showToast={showToast}
+                />
+              </div>
             )}
 
             {settingsTab === 'tampilan' && (
@@ -2190,6 +2328,68 @@ export default function App() {
         </div>
 
         {renderUpdateBanner()}
+      {!whatsNewDismissed && state.lastSeenVersion !== APP_VERSION && (
+        <div
+          className="whatsnew-backdrop"
+          onClick={() => {
+            setWhatsNewDismissed(true);
+            updateState({ lastSeenVersion: APP_VERSION });
+          }}
+        >
+          <div
+            className="whatsnew-modal anim-panel-playful"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="whatsnew-top">
+              <span className="whatsnew-ver-pill">v{APP_VERSION}</span>
+              <button
+                type="button"
+                className="whatsnew-close-btn"
+                onClick={() => {
+                  setWhatsNewDismissed(true);
+                  updateState({ lastSeenVersion: APP_VERSION });
+                }}
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <h2 className="whatsnew-title">{t(lang, 'whatsNewTitle')}</h2>
+            <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
+            <ul className="whatsnew-list">
+              <li>
+                <span className="whatsnew-ico"><PanelLeftOpen size={14} /></span>
+                <span>Sidebar Liquid Glass minimalis baru — Penyedia AI & Data Lokal kini rapi di Pengaturan.</span>
+              </li>
+              <li>
+                <span className="whatsnew-ico"><Paperclip size={14} /></span>
+                <span>Lampirkan gambar, file, atau folder langsung di chat + tombol Ulang & Hentikan AI.</span>
+              </li>
+              <li>
+                <span className="whatsnew-ico"><Sparkles size={14} /></span>
+                <span>Gaya belajar baru (Praktik hingga Meneliti Mendalam) + auto-cek koneksi saat klik Pakai.</span>
+              </li>
+              <li>
+                <span className="whatsnew-ico"><RefreshCw size={14} /></span>
+                <span>Fix 9Router streaming, lanjutkan materi tanpa ulang, & keterbacaan Dark Mode lebih tajam.</span>
+              </li>
+            </ul>
+            <button
+              type="button"
+              className="whatsnew-cta-btn"
+              onClick={() => {
+                setWhatsNewDismissed(true);
+                updateState({ lastSeenVersion: APP_VERSION });
+              }}
+            >
+              <span>{t(lang, 'whatsNewCta')}</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        </div>
+      )}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}
       </div>
     );
@@ -2276,15 +2476,6 @@ export default function App() {
         )}
 
         <nav className="sidebar-nav">
-          <button
-            type="button"
-            className={`sidebar-nav-item ${state.activeTab === 'profile' ? 'active' : ''}`}
-            title={t(lang, 'learningProfile')}
-            onClick={() => updateState({ activeTab: 'profile' })}
-          >
-            <User size={17} />
-            {!collapsed && <span>{t(lang, 'learningProfile')}</span>}
-          </button>
           <button
             type="button"
             className={`sidebar-nav-item ${state.activeTab === 'progress' ? 'active' : ''}`}
@@ -2415,24 +2606,12 @@ export default function App() {
         <div className="sidebar-bottom">
           <button
             type="button"
-            className={`sidebar-nav-item ${state.activeTab === 'providers' ? 'active' : ''}`}
-            title={t(lang, 'providerTitle')}
-            onClick={() => updateState({ activeTab: 'providers' })}
+            className={`sidebar-nav-item ${state.activeTab === 'profile' ? 'active' : ''}`}
+            title={t(lang, 'learningProfile')}
+            onClick={() => updateState({ activeTab: 'profile' })}
           >
-            <Cpu size={17} />
-            {!collapsed && <span>{t(lang, 'providerTitle')}</span>}
-          </button>
-          <button
-            type="button"
-            className="sidebar-nav-item"
-            title={t(lang, 'localData')}
-            onClick={() => {
-              setSettingsTab('data');
-              updateState({ screen: 'settings' });
-            }}
-          >
-            <Database size={17} />
-            {!collapsed && <span>{t(lang, 'localData')}</span>}
+            <User size={17} />
+            {!collapsed && <span>{t(lang, 'profileNav')}</span>}
           </button>
 
           <div className="sidebar-account">
@@ -2662,17 +2841,42 @@ export default function App() {
                 {activeConv?.messages?.map((msg) =>
                   msg.role === 'user' ? (
                     <div key={msg.id} className="msg-row-user anim-user-slide">
-                      <div className="user-bubble">{msg.content}</div>
+                      <div className="user-bubble">
+                        {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                          <div className="msg-att-row">
+                            {msg.attachments.map((att) =>
+                              att.kind === 'image' && att.dataUrl ? (
+                                <img key={att.id} src={att.dataUrl} alt={att.name} className="msg-att-thumb" />
+                              ) : (
+                                <span key={att.id} className="msg-att-chip">
+                                  {att.kind === 'folder' ? <FolderOpen size={12} /> : <FileText size={12} />}
+                                  <span>{att.name}</span>
+                                </span>
+                              )
+                            )}
+                          </div>
+                        )}
+                        <div>{msg.content}</div>
+                      </div>
                     </div>
                   ) : (
                     <div key={msg.id} className="msg-row-ai msg-ai-stack anim-ai-rise">
                       <article className="ai-card">
                         <div className="ai-card-header">
                           <div className="ai-card-identity">
-                            <img src="/logo.png" alt="" className="ai-card-logo" />
                             <span className="ai-card-name">NORTH · Tutor AI</span>
                           </div>
                           <div className="ai-card-actions">
+                            <button
+                              type="button"
+                              className="ai-mini-btn retry-playful-btn"
+                              disabled={isSending}
+                              onClick={() => handleRetryAiMessage(msg.id)}
+                              title={t(lang, 'retryBtn')}
+                            >
+                              <RotateCw size={13} className="retry-spin-ico" />
+                              <span>{t(lang, 'retryBtn')}</span>
+                            </button>
                             <button
                               type="button"
                               className={`ai-mini-btn ${copiedId === msg.id ? 'copied-pop' : ''}`}
@@ -2786,7 +2990,17 @@ export default function App() {
                 {chatError && (
                   <div className="msg-row-ai anim-ai-rise">
                     <div className="ai-card" style={{ padding: '14px 20px' }}>
-                      <div className="ai-error-banner">{chatError}</div>
+                      <div className="ai-error-banner ai-error-with-retry">
+                        <span>{chatError}</span>
+                        <button
+                          type="button"
+                          className="ai-error-retry-btn"
+                          onClick={() => handleRetryAiMessage()}
+                        >
+                          <RotateCw size={13} className="retry-spin-ico" />
+                          <span>{t(lang, 'retryBtn')}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -2796,7 +3010,6 @@ export default function App() {
                     <div className="ai-card">
                       <div className="ai-card-header">
                         <div className="ai-card-identity">
-                          <img src="/logo.png" alt="" className="ai-card-logo" />
                           <span className="ai-card-name">NORTH · Tutor AI</span>
                         </div>
                       </div>
@@ -2811,13 +3024,90 @@ export default function App() {
               </div>
             </div>
 
-            {/* Search-Expand Floating Composer */}
+            {/* Hidden attachment pickers (Image, File, Folder) */}
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              style={{ display: 'none' }}
+              onChange={handleAttachImages}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              style={{ display: 'none' }}
+              onChange={(e) => handleAttachFiles(e, false)}
+            />
+            <input
+              ref={folderInputRef}
+              type="file"
+              webkitdirectory=""
+              directory=""
+              multiple
+              style={{ display: 'none' }}
+              onChange={(e) => handleAttachFiles(e, true)}
+            />
+
+            {/* Search-Expand Floating Composer with Attachments & Stop AI */}
             <form className="composer-dock" onSubmit={handleSendMessage}>
+              {attachments.length > 0 && (
+                <div className="composer-att-bar anim-panel-playful">
+                  {attachments.map((att) => (
+                    <div key={att.id} className="composer-att-chip">
+                      {att.kind === 'image' && att.dataUrl ? (
+                        <img src={att.dataUrl} alt={att.name} className="composer-att-thumb" />
+                      ) : att.kind === 'folder' ? (
+                        <FolderOpen size={13} />
+                      ) : (
+                        <FileText size={13} />
+                      )}
+                      <span className="composer-att-name">{att.name}</span>
+                      <button
+                        type="button"
+                        className="composer-att-remove"
+                        onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div
                 className={`composer-box ${
-                  composerExpanded || composerText.length > 0 ? 'expanded' : ''
+                  composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
                 }`}
               >
+                <div className="composer-attach-wrap">
+                  <button
+                    type="button"
+                    className={`composer-attach-btn ${attachMenuOpen ? 'open' : ''}`}
+                    title={t(lang, 'attachTitle')}
+                    onClick={() => setAttachMenuOpen((v) => !v)}
+                  >
+                    <Paperclip size={16} />
+                  </button>
+                  {attachMenuOpen && (
+                    <div className="composer-attach-popover anim-panel-playful">
+                      <button type="button" className="attach-opt-btn" onClick={() => imageInputRef.current?.click()}>
+                        <ImageIcon size={14} />
+                        <span>{t(lang, 'attachImage')}</span>
+                      </button>
+                      <button type="button" className="attach-opt-btn" onClick={() => fileInputRef.current?.click()}>
+                        <FileText size={14} />
+                        <span>{t(lang, 'attachFile')}</span>
+                      </button>
+                      <button type="button" className="attach-opt-btn" onClick={() => folderInputRef.current?.click()}>
+                        <FolderOpen size={14} />
+                        <span>{t(lang, 'attachFolder')}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <input
                   ref={composerInputRef}
                   type="text"
@@ -2826,21 +3116,33 @@ export default function App() {
                   value={composerText}
                   onFocus={() => setComposerExpanded(true)}
                   onBlur={() => {
-                    if (!composerText.trim()) setComposerExpanded(false);
+                    if (!composerText.trim() && attachments.length === 0) setComposerExpanded(false);
                   }}
                   onChange={(e) => setComposerText(e.target.value)}
                 />
-                {!composerExpanded && !composerText && (
+                {!composerExpanded && !composerText && attachments.length === 0 && (
                   <span className="composer-kbd-hint">{modKey} K</span>
                 )}
-                <button
-                  type="submit"
-                  className="composer-send-btn"
-                  disabled={!composerText.trim() || isSending}
-                  aria-label={t(lang, 'sendLabel')}
-                >
-                  <ArrowRight size={17} />
-                </button>
+                {isSending ? (
+                  <button
+                    type="button"
+                    className="composer-stop-btn"
+                    onClick={handleStopGeneration}
+                    title={t(lang, 'stopBtn')}
+                    aria-label={t(lang, 'stopBtn')}
+                  >
+                    <Square size={14} fill="currentColor" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="composer-send-btn"
+                    disabled={!composerText.trim() && attachments.length === 0}
+                    aria-label={t(lang, 'sendLabel')}
+                  >
+                    <ArrowRight size={17} />
+                  </button>
+                )}
               </div>
             </form>
           </>
@@ -2964,7 +3266,7 @@ export default function App() {
                 <div className="lp-topic-pills">
                   {(state.profile.topics && state.profile.topics.length ? state.profile.topics : ['Umum']).map((tp, idx) => (
                     <span
-                      key={tp}
+                      key={translateProfileValue('topics', tp, lang)}
                       className="lp-topic-pill"
                       style={{ animationDelay: `${idx * 45}ms` }}
                     >
@@ -2978,19 +3280,19 @@ export default function App() {
               <div className="lp-spec-grid">
                 <div className="lp-spec-cell">
                   <span className="lp-spec-k">{t(lang, 'currentLevelLabel')}</span>
-                  <strong className="lp-spec-v">{state.profile.level || 'Pemula'}</strong>
+                  <strong className="lp-spec-v">{translateProfileValue('level', state.profile.level, lang) || translateProfileValue('level', 'Pemula', lang)}</strong>
                 </div>
                 <div className="lp-spec-cell">
                   <span className="lp-spec-k">{t(lang, 'dailyTargetLabel')}</span>
-                  <strong className="lp-spec-v">{state.profile.dailyMinutes || '15 mnt/hari'}</strong>
+                  <strong className="lp-spec-v">{translateProfileValue('dailyMinutes', state.profile.dailyMinutes, lang) || '30 menit'}</strong>
                 </div>
                 <div className="lp-spec-cell">
                   <span className="lp-spec-k">{t(lang, 'explainStyleLabel')}</span>
-                  <strong className="lp-spec-v">{state.profile.style || state.tutorMode}</strong>
+                  <strong className="lp-spec-v">{translateProfileValue('style', state.profile.style, lang) || state.tutorMode}</strong>
                 </div>
                 <div className="lp-spec-cell">
                   <span className="lp-spec-k">{t(lang, 'learningGoalLabel')}</span>
-                  <strong className="lp-spec-v">{state.profile.goal || 'Membangun pemahaman bertahap'}</strong>
+                  <strong className="lp-spec-v">{translateProfileValue('goal', state.profile.goal, lang) || 'Membangun pemahaman bertahap'}</strong>
                 </div>
               </div>
             </div>

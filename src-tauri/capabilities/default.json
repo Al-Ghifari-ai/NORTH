@@ -1,6 +1,12 @@
 {
   "identifier": "default",
   "description": "Default capability for NORTH",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "process:default"
+  ]
 }

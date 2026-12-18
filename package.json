@@ -1,7 +1,7 @@
 {
   "name": "north",
   "private": true,
-  "version": "0.6.3",
+  "version": "0.6.31",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,8 @@
     "@fontsource/bricolage-grotesque": "^5.0.0",
     "@fontsource/figtree": "^5.0.0",
     "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-process": "^2.0.0",
+    "@tauri-apps/plugin-updater": "^2.0.0",
     "highlight.js": "^11.10.0",
     "katex": "^0.16.11",
     "lucide-react": "^0.460.0",
@@ -21,7 +23,7 @@
     "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@vitejs/plugin-react": "^4.3.3",
     "vite": "^5.4.10"
   }

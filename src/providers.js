@@ -627,12 +627,28 @@ async function callOpenAICompatOnce({
   const isOpenAIReasoning = /^(o1|o3|o4|o5)/i.test(model);
   const reqBody = {
     model,
+    stream: false,
     messages: [
       ...(systemPrompt && systemPrompt.trim() ? [{ role: 'system', content: systemPrompt }] : []),
-      ...messages.map((m) => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: String(m.content || ''),
-      })),
+      ...messages.map((m) => {
+        const role = m.role === 'assistant' ? 'assistant' : 'user';
+        const imgAtts = Array.isArray(m.attachments)
+          ? m.attachments.filter((a) => a.kind === 'image' && a.dataUrl)
+          : [];
+        if (role === 'user' && imgAtts.length > 0) {
+          return {
+            role,
+            content: [
+              { type: 'text', text: String(m.content || '') },
+              ...imgAtts.map((img) => ({
+                type: 'image_url',
+                image_url: { url: img.dataUrl },
+              })),
+            ],
+          };
+        }
+        return { role, content: String(m.content || '') };
+      }),
     ],
   };
 
@@ -683,8 +699,51 @@ function isModelUnavailableError(status, rawBody) {
   return false;
 }
 
+function parseSseFallback(rawBody) {
+  const lines = String(rawBody || '').split(/\r?\n/);
+  let combined = '';
+  let reasoningFallback = '';
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const chunk = JSON.parse(payload);
+      const delta = chunk?.choices?.[0]?.delta;
+      const msg = chunk?.choices?.[0]?.message;
+      if (typeof delta?.content === 'string') combined += delta.content;
+      else if (typeof msg?.content === 'string') combined += msg.content;
+      else if (typeof chunk?.delta?.text === 'string') combined += chunk.delta.text;
+      else if (typeof chunk?.candidates?.[0]?.content?.parts?.[0]?.text === 'string') {
+        combined += chunk.candidates[0].content.parts[0].text;
+      }
+      if (typeof delta?.reasoning_content === 'string') reasoningFallback += delta.reasoning_content;
+    } catch {
+      // ignore non-JSON SSE keep-alive lines
+    }
+  }
+  const finalTxt = combined.trim() || reasoningFallback.trim();
+  if (!finalTxt) {
+    throw new Error('Model mengembalikan stream kosong.');
+  }
+  return stripReasoningAndSlop(finalTxt);
+}
+
 function parseProviderReply(providerType, rawBody) {
-  const data = JSON.parse(rawBody);
+  const trimmed = String(rawBody || '').trim();
+  if (trimmed.startsWith('data:') || /^data:\s*\{/m.test(trimmed)) {
+    return parseSseFallback(trimmed);
+  }
+  let data;
+  try {
+    data = JSON.parse(trimmed);
+  } catch (err) {
+    if (trimmed.includes('data:')) {
+      return parseSseFallback(trimmed);
+    }
+    throw err;
+  }
   if (providerType === 'anthropic') {
     const text = (data.content || [])
       .filter((b) => b.type === 'text')

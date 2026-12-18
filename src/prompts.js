@@ -11,11 +11,17 @@ export function buildTutorSystemPrompt(profile = {}, tutorMode = 'Bebas', effort
   const dailyTarget = profile.dailyMinutes || '30 menit';
 
   const modeRules = {
-    Bebas: 'Clear, structured, and straight to the point with concrete real-world examples.',
-    Sokratik: 'Guide with 1–2 thought-provoking questions after a clear explanation.',
+    practice: 'Hands-on practical focus: explain briefly, then walk through concrete exercises, real tasks, and actionable application.',
+    Praktik: 'Hands-on practical focus: explain briefly, then walk through concrete exercises, real tasks, and actionable application.',
+    stepByStep: 'Break concepts into concrete, numbered, easy-to-follow steps.',
     'Langkah demi Langkah': 'Break concepts into concrete, numbered, easy-to-follow steps.',
-    Ringkas: 'Keep explanations concise and dense without filler.',
-    Analogi: 'Start with a vivid everyday analogy, then connect it to the real terminology.',
+    concise: 'Keep explanations concise, dense, and high-signal without filler.',
+    Ringkas: 'Keep explanations concise, dense, and high-signal without filler.',
+    analogy: 'Start with a vivid everyday analogy, then connect it clearly to the real terminology.',
+    Analogi: 'Start with a vivid everyday analogy, then connect it clearly to the real terminology.',
+    deepResearch: 'Deep multi-angle research analysis: cover underlying mechanisms, evidence, trade-offs, edge cases, and nuanced comparisons thoroughly.',
+    'Meneliti Mendalam': 'Deep multi-angle research analysis: cover underlying mechanisms, evidence, trade-offs, edge cases, and nuanced comparisons thoroughly.',
+    Bebas: 'Clear, structured, and straight to the point with concrete real-world examples.',
   };
 
   const effortRules = {

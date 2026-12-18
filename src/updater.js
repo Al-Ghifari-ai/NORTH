@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.6.3';
+export const APP_VERSION = '0.6.3.1';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 
 function getTauriInvoke() {
@@ -33,6 +33,25 @@ function isNewerVersion(latest, current) {
 export async function checkForUpdate() {
   const invoke = getTauriInvoke();
   if (invoke) {
+    // 1. Try seamless in-app updater (tauri-plugin-updater + signed latest.json)
+    try {
+      const { check } = await import('@tauri-apps/plugin-updater');
+      const update = await check();
+      if (update?.available) {
+        return {
+          hasUpdate: true,
+          currentVersion: APP_VERSION,
+          latestVersion: String(update.version || '').replace(/^v/i, ''),
+          releaseUrl: 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest',
+          notes: String(update.body || '').split('\n').slice(0, 4).join('\n'),
+          seamless: true,
+          _tauriUpdate: update,
+        };
+      }
+    } catch {
+      // Fall back cleanly if pubkey/latest.json is not published yet
+    }
+
     return invoke('check_app_update', { currentVersion: APP_VERSION });
   }
 
@@ -71,7 +90,18 @@ export async function checkForUpdate() {
   };
 }
 
-export async function downloadAndInstallUpdate(updateInfo) {
+export async function downloadAndInstallUpdate(updateInfo, onProgress) {
+  // 1. Seamless in-place update without installer wizard (preserves 100% of user data)
+  if (updateInfo?._tauriUpdate && typeof updateInfo._tauriUpdate.downloadAndInstall === 'function') {
+    await updateInfo._tauriUpdate.downloadAndInstall((event) => {
+      if (typeof onProgress === 'function') onProgress(event);
+    });
+    const { relaunch } = await import('@tauri-apps/plugin-process');
+    await relaunch();
+    return { seamlessInstalled: true };
+  }
+
+  // 2. Fallback to GitHub Release installer
   if (!updateInfo?.downloadUrl || !updateInfo?.assetName) {
     window.open(updateInfo?.releaseUrl || 'https://github.com/Al-Ghifari-ai/NORTH/releases', '_blank');
     return { openedBrowser: true };

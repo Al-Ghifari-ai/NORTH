@@ -2650,6 +2650,164 @@ export function getOffTopicReminders(langSetting) {
   return code === 'id' ? OFF_TOPIC_REMINDERS_ID : OFF_TOPIC_REMINDERS_EN;
 }
 
+
+// ============================================================================
+// NORTH v0.6.3.1 — Profile Value Translation, New Styles, Post-Update Modal,
+//                  Retry/Stop, Attachments & Auto-Test Provider Switch
+// ============================================================================
+const V0631_KEYS = {
+  id: {
+    modeLabel: 'GAYA',
+    modePractice: 'Praktik',
+    modeStepByStep: 'Langkah demi Langkah',
+    modeConcise: 'Ringkas',
+    modeAnalogy: 'Analogi',
+    modeDeepResearch: 'Meneliti Mendalam',
+    retryBtn: 'Ulang',
+    stopBtn: 'Hentikan AI',
+    stoppedByUser: 'Generasi dihentikan.',
+    attachImage: 'Gambar',
+    attachFile: 'File',
+    attachFolder: 'Folder',
+    attachTitle: 'Lampirkan ke chat',
+    phActivating: 'Menghubungkan...',
+    whatsNewTitle: 'Yang Baru di NORTH',
+    whatsNewSub: 'Pembaruan selesai dipasang — ruang belajarmu kini lebih cepat, rapi, dan responsif.',
+    whatsNewCta: 'Mulai Pakai',
+    profileNav: 'Profil',
+  },
+  en: {
+    modeLabel: 'STYLE',
+    modePractice: 'Practice',
+    modeStepByStep: 'Step by Step',
+    modeConcise: 'Concise',
+    modeAnalogy: 'Analogy',
+    modeDeepResearch: 'Deep Research',
+    retryBtn: 'Retry',
+    stopBtn: 'Stop AI',
+    stoppedByUser: 'Generation stopped.',
+    attachImage: 'Image',
+    attachFile: 'File',
+    attachFolder: 'Folder',
+    attachTitle: 'Attach to chat',
+    phActivating: 'Connecting...',
+    whatsNewTitle: "What's New in NORTH",
+    whatsNewSub: 'Update installed — your workspace is now cleaner, faster, and smoother.',
+    whatsNewCta: 'Get Started',
+    profileNav: 'Profile',
+  },
+  ja: {
+    modeLabel: 'スタイル',
+    modePractice: '実践',
+    modeStepByStep: 'ステップバイステップ',
+    modeConcise: '簡潔',
+    modeAnalogy: '例え話',
+    modeDeepResearch: '徹底リサーチ',
+    retryBtn: 'やり直す',
+    stopBtn: '停止',
+    stoppedByUser: '生成を停止しました。',
+    attachImage: '画像',
+    attachFile: 'ファイル',
+    attachFolder: 'フォルダ',
+    attachTitle: 'チャットに添付',
+    phActivating: '接続中...',
+    whatsNewTitle: 'NORTH の新機能',
+    whatsNewSub: 'アップデートが完了しました。より快適で洗練された学習体験をお楽しみください。',
+    whatsNewCta: '使い始める',
+    profileNav: 'プロフィール',
+  },
+  ko: {
+    modeLabel: '스타일',
+    modePractice: '실습',
+    modeStepByStep: '단계별',
+    modeConcise: '간결하게',
+    modeAnalogy: '비유',
+    modeDeepResearch: '심층 리서치',
+    retryBtn: '다시 생성',
+    stopBtn: '중지',
+    stoppedByUser: '생성이 중지되었습니다.',
+    attachImage: '이미지',
+    attachFile: '파일',
+    attachFolder: '폴더',
+    attachTitle: '채팅에 첨부',
+    phActivating: '연결 중...',
+    whatsNewTitle: 'NORTH 새로운 기능',
+    whatsNewSub: '업데이트가 완료되었습니다.',
+    whatsNewCta: '시작하기',
+    profileNav: '프로필',
+  },
+  zh: {
+    modeLabel: '风格',
+    modePractice: '实战练习',
+    modeStepByStep: '循序渐进',
+    modeConcise: '精简',
+    modeAnalogy: '类比',
+    modeDeepResearch: '深度研究',
+    retryBtn: '重试',
+    stopBtn: '停止',
+    stoppedByUser: '已停止生成。',
+    attachImage: '图片',
+    attachFile: '文件',
+    attachFolder: '文件夹',
+    attachTitle: '添加到对话',
+    phActivating: '连接中...',
+    whatsNewTitle: 'NORTH 更新亮点',
+    whatsNewSub: '更新已完成，界面更清爽、响应更流畅。',
+    whatsNewCta: '开始使用',
+    profileNav: '个人档案',
+  },
+  it: {
+    modeLabel: 'STILE',
+    modePractice: 'Pratica',
+    modeStepByStep: 'Passo dopo passo',
+    modeConcise: 'Sintetico',
+    modeAnalogy: 'Analogia',
+    modeDeepResearch: 'Ricerca approfondita',
+    retryBtn: 'Riprova',
+    stopBtn: 'Ferma IA',
+    stoppedByUser: 'Generazione interrotta.',
+    attachImage: 'Immagine',
+    attachFile: 'File',
+    attachFolder: 'Cartella',
+    attachTitle: 'Allega alla chat',
+    phActivating: 'Connessione...',
+    whatsNewTitle: 'Novità in NORTH',
+    whatsNewSub: 'Aggiornamento completato — esperienza più pulita e fluida.',
+    whatsNewCta: 'Inizia',
+    profileNav: 'Profilo',
+  },
+};
+
+for (const lc of Object.keys(DICT)) {
+  Object.assign(DICT[lc], V0631_KEYS[lc] || V0631_KEYS.en);
+}
+
+export function translateProfileValue(fieldKey, rawValue, targetLang = 'id') {
+  if (!rawValue) return '';
+  const targetSteps = getOnboardingSteps(targetLang);
+  const targetStep = targetSteps.find((s) => s.key === fieldKey);
+  if (!targetStep || !Array.isArray(targetStep.options)) return rawValue;
+
+  const normRaw = String(rawValue).trim().toLowerCase();
+  if (fieldKey === 'topics') {
+    for (const opts of Object.values(DEFAULT_TOPICS_BY_LANG)) {
+      const idx = opts.findIndex((o) => o.toLowerCase() === normRaw);
+      if (idx !== -1 && targetStep.options[idx]) return targetStep.options[idx];
+    }
+    return rawValue;
+  }
+
+  for (const steps of Object.values(ONB_BY_LANG)) {
+    const step = steps.find((s) => s.key === fieldKey);
+    if (!step) continue;
+    const idx = step.options.findIndex((o) => o.toLowerCase() === normRaw);
+    if (idx !== -1 && targetStep.options[idx]) {
+      return targetStep.options[idx];
+    }
+  }
+  return rawValue;
+}
+
 export function t(langSetting, key) {
   const code = getLangCode(langSetting);
   return DICT[code]?.[key] || DICT.id[key] || key;

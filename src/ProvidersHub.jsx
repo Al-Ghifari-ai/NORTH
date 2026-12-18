@@ -505,12 +505,10 @@ export default function ProvidersHub({
                         <button
                           type="button"
                           className="ph-pill-btn primary"
-                          onClick={() => {
-                            updateState({ providerId: prov.id });
-                            showToast?.(`Beralih ke ${prov.name}`);
-                          }}
+                          disabled={Boolean(busy)}
+                          onClick={() => handleTestCli(prov.cliKind)}
                         >
-                          {t(lang, 'phUse')}
+                          {busy === 'test' ? t(lang, 'phActivating') : t(lang, 'phUse')}
                         </button>
                       )}
                       <button
@@ -541,14 +539,7 @@ export default function ProvidersHub({
                       <div className="ph-drawer-btns">
                         {isInstalled && (
                           <>
-                            <button
-                              type="button"
-                              className="ph-pill-btn subtle"
-                              disabled={Boolean(busy)}
-                              onClick={() => handleTestCli(prov.cliKind)}
-                            >
-                              {busy === 'test' ? t(lang, 'phTesting') : t(lang, 'phTest')}
-                            </button>
+
                             <button
                               type="button"
                               className="ph-pill-btn subtle"
@@ -763,7 +754,7 @@ export default function ProvidersHub({
                   type="button"
                   className="ph-pill-btn primary"
                   disabled={apiTesting}
-                  onClick={handleUseApiProvider}
+                  onClick={handleTestApi}
                 >
                   Gunakan {editingApiProvider.name}
                 </button>
