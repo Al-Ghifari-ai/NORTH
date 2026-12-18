@@ -192,7 +192,7 @@ function getTauriInvoke() {
 }
 
 
-export async function cliCheckStatus(cliKind) {
+export async function cliCheckStatus(cliKind, passive = true) {
   const invoke = getTauriInvoke();
   if (!invoke) {
     return {
@@ -204,11 +204,11 @@ export async function cliCheckStatus(cliKind) {
       message: 'Integrasi CLI hanya berjalan di aplikasi desktop NORTH (Windows/macOS).',
     };
   }
-  return invoke('cli_check_status', { cliKind });
+  return invoke('cli_check_status', { cliKind, passive });
 }
 
 
-export async function cliGetUsage(cliKind) {
+export async function cliGetUsage(cliKind, passive = true) {
   const invoke = getTauriInvoke();
   if (!invoke) {
     return {
@@ -223,7 +223,7 @@ export async function cliGetUsage(cliKind) {
       checkedAt: Date.now(),
     };
   }
-  return invoke('cli_get_usage', { cliKind });
+  return invoke('cli_get_usage', { cliKind, passive });
 }
 
 export async function cliStartLogin(cliKind) {
@@ -460,7 +460,7 @@ export async function fetchAvailableModels({ providerId, apiKey, customConfig, t
 
   // Official silent CLI path (Antigravity always, Codex when no API key is set)
   if (provider.type === 'cli') {
-    const status = await cliCheckStatus(provider.cliKind);
+    const status = await cliCheckStatus(provider.cliKind, false);
     if (!status.installed) throw new Error(status.message);
     if (!status.loggedIn) throw new Error(status.message);
     return status.models && status.models.length > 0 ? status.models : provider.models;
@@ -858,7 +858,7 @@ export async function testProviderConnection({ providerId, apiKey, customConfig,
 
   // Official silent CLI path (Antigravity always, Codex when no API key is set)
   if (provider.type === 'cli') {
-    const status = await cliCheckStatus(provider.cliKind);
+    const status = await cliCheckStatus(provider.cliKind, false);
     if (!status.installed) throw new Error(status.message);
     if (!status.loggedIn) throw new Error(status.message);
     const models = status.models && status.models.length > 0 ? status.models : provider.models;

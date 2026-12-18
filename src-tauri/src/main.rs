@@ -193,7 +193,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 1: GitHub REST API /releases/latest
     if let Ok(res) = client
         .get(GITHUB_RELEASES_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.8")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -209,7 +209,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 2: GitHub REST API /releases?per_page=10 (handles prereleases or untagged latest)
     if let Ok(res) = client
         .get(GITHUB_RELEASES_LIST_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.8")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -227,7 +227,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 3: Web redirect fallback (no GitHub API rate-limit!)
     let web_res = client
         .get(GITHUB_RELEASES_WEB_LATEST)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.8")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
         .send()
         .await
         .map_err(|e| format!("Tidak dapat menghubungi GitHub (periksa koneksi internet): {e}"))?;
@@ -300,7 +300,7 @@ async fn download_and_install_update(
 
     let res = client
         .get(&download_url)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.8")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
         .send()
         .await
         .map_err(|e| format!("Gagal mengunduh pembaruan: {e}"))?;
@@ -351,10 +351,12 @@ async fn download_and_install_update(
 // Official Silent CLI Integration:
 //   - antigravity (`agy`)
 //   - codex (`codex`)
+//   - claudecode (`claude`)
 //   - opencode (`opencode`)
 //   - commandcode (`command-code` / `cmdc` on Windows / `cmd` on macOS)
-// Runs completely headless with CREATE_NO_WINDOW on Windows and piped stdio
+// Runs completely headless with CREATE_NO_WINDOW on Windows and piped/null stdio
 // on macOS — ZERO terminal window or console tab ever shown.
+// Passive startup checks use pure filesystem inspection (ZERO subprocesses!).
 // ============================================================================
 
 #[derive(Debug, Serialize)]
@@ -368,16 +370,74 @@ struct CliStatusResult {
     message: String,
 }
 
-fn build_silent_command(program: &str, args: &[String]) -> Command {
-    let is_cmd_shim = cfg!(target_os = "windows")
-        && (program.to_ascii_lowercase().ends_with(".cmd")
-            || program.to_ascii_lowercase().ends_with(".bat"));
+#[cfg(target_os = "windows")]
+fn resolve_npm_cmd_shim(program: &str) -> Option<(String, Vec<String>)> {
+    let lower = program.to_ascii_lowercase();
+    if !lower.ends_with(".cmd") {
+        return None;
+    }
+    let shim_path = PathBuf::from(program);
+    let parent = shim_path.parent()?;
+    let content = fs::read_to_string(&shim_path).ok()?;
+    // Standard npm .cmd shims invoke `"%dp0%\node_modules\...\something.js"` via node
+    for token in content.split('"') {
+        let trimmed = token.trim();
+        let t_lower = trimmed.to_ascii_lowercase();
+        if (t_lower.ends_with(".js") || t_lower.ends_with(".mjs") || t_lower.ends_with(".cjs"))
+            && (trimmed.contains("%dp0%") || trimmed.contains("%~dp0%"))
+        {
+            let rel = trimmed
+                .replace("%dp0%\\", "")
+                .replace("%dp0%/", "")
+                .replace("%~dp0%\\", "")
+                .replace("%~dp0%/", "")
+                .replace("%dp0%", "")
+                .replace("%~dp0%", "");
+            let script_path = parent.join(rel.replace('/', "\\"));
+            if script_path.is_file() {
+                // Find node.exe beside shim or on PATH
+                let local_node = parent.join("node.exe");
+                let node_bin = if local_node.is_file() {
+                    local_node.to_string_lossy().to_string()
+                } else {
+                    find_executable_on_path(&["node.exe"]).unwrap_or_else(|| "node.exe".to_string())
+                };
+                return Some((node_bin, vec![script_path.to_string_lossy().to_string()]));
+            }
+        }
+    }
+    None
+}
 
-    let mut cmd = if is_cmd_shim {
-        let mut c = Command::new("cmd.exe");
-        c.arg("/C").arg(program).args(args);
-        c
-    } else {
+fn build_silent_command_opts(
+    program: &str,
+    args: &[String],
+    pipe_stdin: bool,
+    non_interactive_env: bool,
+) -> Command {
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        if let Some((node_bin, mut prefix_args)) = resolve_npm_cmd_shim(program) {
+            prefix_args.extend(args.iter().cloned());
+            let mut c = Command::new(node_bin);
+            c.args(&prefix_args);
+            c
+        } else {
+            let lower = program.to_ascii_lowercase();
+            if lower.ends_with(".cmd") || lower.ends_with(".bat") {
+                let mut c = Command::new("cmd.exe");
+                c.arg("/C").arg(program).args(args);
+                c
+            } else {
+                let mut c = Command::new(program);
+                c.args(args);
+                c
+            }
+        }
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let mut cmd = {
         let mut c = Command::new(program);
         c.args(args);
         c
@@ -400,10 +460,21 @@ fn build_silent_command(program: &str, args: &[String]) -> Command {
         cmd.env("PATH", format!("{extra}:{current_path}"));
     }
 
-    cmd.stdin(Stdio::piped())
+    if non_interactive_env {
+        cmd.env("CI", "1")
+            .env("NO_COLOR", "1")
+            .env("FORCE_COLOR", "0")
+            .env("TERM", "dumb");
+    }
+
+    cmd.stdin(if pipe_stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd
+}
+
+fn build_silent_command(program: &str, args: &[String]) -> Command {
+    build_silent_command_opts(program, args, false, true)
 }
 
 fn user_home_dir() -> Option<PathBuf> {
@@ -417,32 +488,101 @@ fn user_home_dir() -> Option<PathBuf> {
     }
 }
 
+fn is_usable_binary(path: &std::path::Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let lower = path.to_string_lossy().to_ascii_lowercase();
+        if lower.ends_with(".exe") {
+            // Verify valid Windows 32/64-bit PE ("MZ" + "PE\0\0" at e_lfanew) and non-stub size
+            // so Windows NEVER pops up "Unsupported 16-Bit Application"
+            let Ok(meta) = fs::metadata(path) else { return false; };
+            if meta.len() < 8192 {
+                return false;
+            }
+            let Ok(mut f) = fs::File::open(path) else { return false; };
+            use std::io::{Read, Seek, SeekFrom};
+            let mut dos_hdr = [0u8; 64];
+            if f.read_exact(&mut dos_hdr).is_err() || dos_hdr[0..2] != [0x4D, 0x5A] {
+                return false;
+            }
+            let pe_offset = u32::from_le_bytes([dos_hdr[60], dos_hdr[61], dos_hdr[62], dos_hdr[63]]) as u64;
+            if pe_offset < 64 || pe_offset + 4 > meta.len() {
+                return false;
+            }
+            if f.seek(SeekFrom::Start(pe_offset)).is_err() {
+                return false;
+            }
+            let mut pe_sig = [0u8; 4];
+            if f.read_exact(&mut pe_sig).is_err() || pe_sig != [0x50, 0x45, 0x00, 0x00] {
+                return false;
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(path) {
+            if meta.permissions().mode() & 0o111 == 0 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn has_nonempty_file(path: PathBuf) -> bool {
+    fs::metadata(path).map(|m| m.is_file() && m.len() > 20).unwrap_or(false)
+}
+
+fn find_executable_on_path(names: &[&str]) -> Option<String> {
+    let path_var = std::env::var("PATH").unwrap_or_default();
+    let sep = if cfg!(target_os = "windows") { ';' } else { ':' };
+    for raw_dir in path_var.split(sep) {
+        let dir_str = raw_dir.trim().trim_matches('"');
+        if dir_str.is_empty() {
+            continue;
+        }
+        let dir = PathBuf::from(dir_str);
+        for name in names {
+            let p = dir.join(name);
+            if is_usable_binary(&p) {
+                return Some(p.to_string_lossy().to_string());
+            }
+        }
+    }
+    None
+}
+
+// Pure filesystem binary lookup — NEVER spawns a subprocess or terminal window!
 fn find_cli_binary(cli_kind: &str) -> Option<String> {
     let names: &[&str] = match cli_kind {
         "antigravity" => {
             if cfg!(target_os = "windows") {
-                &["agy.exe", "agy.cmd", "agy"]
+                &["agy.exe", "agy.cmd"]
             } else {
                 &["agy"]
             }
         }
         "codex" => {
             if cfg!(target_os = "windows") {
-                &["codex.exe", "codex.cmd", "codex"]
+                &["codex.exe", "codex.cmd"]
             } else {
                 &["codex"]
             }
         }
         "opencode" => {
             if cfg!(target_os = "windows") {
-                &["opencode.exe", "opencode.cmd", "opencode"]
+                &["opencode.exe", "opencode.cmd"]
             } else {
                 &["opencode"]
             }
         }
         "claudecode" => {
             if cfg!(target_os = "windows") {
-                &["claude.exe", "claude.cmd", "claude"]
+                &["claude.exe", "claude.cmd"]
             } else {
                 &["claude"]
             }
@@ -450,9 +590,9 @@ fn find_cli_binary(cli_kind: &str) -> Option<String> {
         "commandcode" => {
             // IMPORTANT: NEVER look for `cmd.exe` on Windows (that's Windows Command Prompt!)
             if cfg!(target_os = "windows") {
-                &["command-code.cmd", "command-code.exe", "cmdc.cmd", "cmdc.exe"]
+                &["command-code.exe", "command-code.cmd", "cmdc.exe", "cmdc.cmd"]
             } else {
-                &["command-code", "cmd"]
+                &["command-code", "cmdc"]
             }
         }
         _ => return None,
@@ -465,6 +605,7 @@ fn find_cli_binary(cli_kind: &str) -> Option<String> {
             candidate_dirs.push(PathBuf::from(&profile).join(".local").join("bin"));
             candidate_dirs.push(PathBuf::from(&profile).join(".opencode").join("bin"));
             candidate_dirs.push(PathBuf::from(&profile).join(".antigravity").join("bin"));
+            candidate_dirs.push(PathBuf::from(&profile).join(".claude").join("local"));
         }
         if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
             candidate_dirs.push(PathBuf::from(&local_app).join("Programs").join("antigravity-cli"));
@@ -484,6 +625,18 @@ fn find_cli_binary(cli_kind: &str) -> Option<String> {
             candidate_dirs.push(PathBuf::from(&home).join(".opencode").join("bin"));
             candidate_dirs.push(PathBuf::from(&home).join(".npm-global").join("bin"));
             candidate_dirs.push(PathBuf::from(&home).join(".cargo").join("bin"));
+            candidate_dirs.push(PathBuf::from(&home).join(".claude").join("local"));
+            candidate_dirs.push(PathBuf::from(&home).join(".volta").join("bin"));
+            candidate_dirs.push(PathBuf::from(&home).join(".bun").join("bin"));
+            let nvm_root = PathBuf::from(&home).join(".nvm").join("versions").join("node");
+            if let Ok(entries) = fs::read_dir(nvm_root) {
+                for ent in entries.flatten() {
+                    let b = ent.path().join("bin");
+                    if b.is_dir() {
+                        candidate_dirs.push(b);
+                    }
+                }
+            }
         }
         candidate_dirs.push(PathBuf::from("/opt/homebrew/bin"));
         candidate_dirs.push(PathBuf::from("/usr/local/bin"));
@@ -492,17 +645,129 @@ fn find_cli_binary(cli_kind: &str) -> Option<String> {
     for dir in &candidate_dirs {
         for name in names {
             let p = dir.join(name);
-            if p.is_file() {
+            if is_usable_binary(&p) {
                 return Some(p.to_string_lossy().to_string());
             }
         }
     }
 
-    for name in names {
-        let probe_args = vec!["--version".to_string()];
-        if let Ok(out) = build_silent_command(name, &probe_args).output() {
-            if out.status.success() {
-                return Some((*name).to_string());
+    find_executable_on_path(names)
+}
+
+fn has_local_cli_credentials(kind: &str) -> bool {
+    let Some(h) = user_home_dir() else { return false; };
+    match kind {
+        "antigravity" => {
+            has_nonempty_file(h.join(".gemini").join("oauth_creds.json"))
+                || has_nonempty_file(h.join(".gemini").join("antigravity-cli").join("auth.json"))
+                || has_nonempty_file(h.join(".gemini").join("antigravity-cli").join("credentials.json"))
+        }
+        "codex" => has_nonempty_file(h.join(".codex").join("auth.json")),
+        "claudecode" => {
+            if has_nonempty_file(h.join(".claude").join(".credentials.json"))
+                || has_nonempty_file(h.join(".claude").join("credentials.json"))
+            {
+                return true;
+            }
+            // Also check ~/.claude.json for oauthAccount
+            if let Ok(txt) = fs::read_to_string(h.join(".claude.json")) {
+                if txt.contains("oauthAccount") || txt.contains("accountUuid") {
+                    return true;
+                }
+            }
+            false
+        }
+        "opencode" => {
+            let home_auth = has_nonempty_file(h.join(".local").join("share").join("opencode").join("auth.json"));
+            #[cfg(target_os = "windows")]
+            let win_auth = std::env::var("LOCALAPPDATA")
+                .ok()
+                .map(|la| has_nonempty_file(PathBuf::from(la).join("opencode").join("auth.json")))
+                .unwrap_or(false);
+            #[cfg(not(target_os = "windows"))]
+            let win_auth = false;
+            home_auth || win_auth
+        }
+        "commandcode" => has_nonempty_file(h.join(".commandcode").join("auth.json")),
+        _ => false,
+    }
+}
+
+fn open_url_in_browser(url: &str) {
+    let clean = url.trim();
+    if !(clean.starts_with("https://") || clean.starts_with("http://")) {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = Command::new("rundll32.exe")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(clean)
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("open")
+            .arg(clean)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        let _ = Command::new("xdg-open")
+            .arg(clean)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if let Some(&'[') = chars.peek() {
+                chars.next();
+                for ch in chars.by_ref() {
+                    if ch.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn extract_auth_url(line: &str) -> Option<String> {
+    let clean = strip_ansi(line);
+    for word in clean.split_whitespace() {
+        let trimmed = word.trim_matches(|c: char| matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';'));
+        if trimmed.starts_with("https://") || trimmed.starts_with("http://localhost") || trimmed.starts_with("http://127.0.0.1") {
+            let lower = trimmed.to_ascii_lowercase();
+            if lower.contains("oauth")
+                || lower.contains("login")
+                || lower.contains("auth")
+                || lower.contains("authorize")
+                || lower.contains("device")
+                || lower.contains("claude.ai")
+                || lower.contains("anthropic.com")
+                || lower.contains("accounts.google.com")
+                || lower.contains("openai.com")
+            {
+                return Some(trimmed.to_string());
             }
         }
     }
@@ -556,6 +821,26 @@ fn read_codex_configured_model() -> Option<String> {
     None
 }
 
+fn default_cli_models(kind: &str) -> Vec<String> {
+    match kind {
+        "codex" => {
+            let mut m = Vec::new();
+            if let Some(cfg_m) = read_codex_configured_model() {
+                m.push(cfg_m);
+            }
+            for item in ["gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "o4-mini"] {
+                if !m.iter().any(|x| x == item) {
+                    m.push(item.to_string());
+                }
+            }
+            m
+        }
+        "claudecode" => vec!["sonnet".to_string(), "opus".to_string(), "haiku".to_string()],
+        "antigravity" => vec!["gemini-2.5-pro".to_string(), "gemini-2.5-flash".to_string()],
+        _ => Vec::new(),
+    }
+}
+
 fn cli_display_label(kind: &str) -> &'static str {
     match kind {
         "antigravity" => "Antigravity CLI (agy)",
@@ -568,9 +853,10 @@ fn cli_display_label(kind: &str) -> &'static str {
 }
 
 #[command]
-async fn cli_check_status(cli_kind: String) -> Result<CliStatusResult, String> {
+async fn cli_check_status(cli_kind: String, passive: Option<bool>) -> Result<CliStatusResult, String> {
     let kind = cli_kind.trim().to_lowercase();
-    tauri::async_runtime::spawn_blocking(move || {
+    let is_passive = passive.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || -> Result<CliStatusResult, String> {
         let label = cli_display_label(&kind);
         let Some(bin) = find_cli_binary(&kind) else {
             return Ok(CliStatusResult {
@@ -583,19 +869,50 @@ async fn cli_check_status(cli_kind: String) -> Result<CliStatusResult, String> {
             });
         };
 
-        let ver_out = build_silent_command(&bin, &["--version".to_string()]).output().ok();
-        let version = ver_out
-            .as_ref()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().lines().next().unwrap_or("").to_string())
-            .unwrap_or_default();
+        let local_creds = has_local_cli_credentials(&kind);
+        let mut logged_in = local_creds;
+        let mut models: Vec<String> = if local_creds {
+            default_cli_models(&kind)
+        } else {
+            Vec::new()
+        };
+        let mut version = String::new();
 
-        let mut logged_in = false;
-        let mut models: Vec<String> = Vec::new();
-
+        // Passive mode (default): pure filesystem detection -> ZERO subprocesses, ZERO terminal popups!
+        if !is_passive {
         match kind.as_str() {
             "antigravity" => {
-                let auth_out = build_silent_command(&bin, &["login".to_string(), "--status".to_string()]).output().ok();
-                logged_in = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+                if let Ok(m_out) = build_silent_command(&bin, &["models".to_string()]).output() {
+                    if m_out.status.success() {
+                        let parsed = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
+                        if !parsed.is_empty() {
+                            models = parsed;
+                            logged_in = true;
+                        }
+                    }
+                }
+            }
+            "codex" => {
+                if !logged_in {
+                    if let Ok(auth_out) = build_silent_command(&bin, &["login".to_string(), "status".to_string()]).output() {
+                        if auth_out.status.success() {
+                            logged_in = true;
+                            models = default_cli_models("codex");
+                        }
+                    }
+                }
+            }
+            "claudecode" => {
+                if !logged_in {
+                    if let Ok(auth_out) = build_silent_command(&bin, &["auth".to_string(), "status".to_string()]).output() {
+                        if auth_out.status.success() {
+                            logged_in = true;
+                            models = default_cli_models("claudecode");
+                        }
+                    }
+                }
+            }
+            "opencode" => {
                 if logged_in {
                     if let Ok(m_out) = build_silent_command(&bin, &["models".to_string()]).output() {
                         if m_out.status.success() {
@@ -604,66 +921,36 @@ async fn cli_check_status(cli_kind: String) -> Result<CliStatusResult, String> {
                     }
                 }
             }
-            "codex" => {
-                let auth_out = build_silent_command(&bin, &["login".to_string(), "status".to_string()]).output().ok();
-                logged_in = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+            "commandcode" => {
                 if logged_in {
-                    if let Some(cfg_model) = read_codex_configured_model() {
-                        models.push(cfg_model);
-                    }
-                    for m in ["gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "o4-mini"] {
-                        if !models.iter().any(|x| x == m) {
-                            models.push(m.to_string());
+                    if let Ok(m_out) = build_silent_command(&bin, &["--list-models".to_string()]).output() {
+                        if m_out.status.success() {
+                            models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
                         }
                     }
                 }
             }
-            "opencode" => {
-                if let Ok(m_out) = build_silent_command(&bin, &["models".to_string()]).output() {
-                    if m_out.status.success() {
-                        models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
-                    }
-                }
-                let auth_out = build_silent_command(&bin, &["auth".to_string(), "list".to_string()]).output().ok();
-                let auth_text = auth_out
-                    .as_ref()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .unwrap_or_default();
-                let has_auth_file = user_home_dir()
-                    .map(|h| h.join(".local").join("share").join("opencode").join("auth.json").is_file())
-                    .unwrap_or(false);
-                logged_in = !models.is_empty() || has_auth_file || (!auth_text.is_empty() && !auth_text.to_lowercase().contains("no "));
-            }
-            "claudecode" => {
-                let auth_out = build_silent_command(&bin, &["auth".to_string(), "status".to_string()]).output().ok();
-                logged_in = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
-                if logged_in {
-                    models = vec![
-                        "sonnet".to_string(),
-                        "opus".to_string(),
-                        "haiku".to_string(),
-                    ];
-                }
-            }
-            "commandcode" => {
-                let has_auth_file = user_home_dir()
-                    .map(|h| h.join(".commandcode").join("auth.json").is_file())
-                    .unwrap_or(false);
-                if let Ok(m_out) = build_silent_command(&bin, &["--list-models".to_string()]).output() {
-                    if m_out.status.success() {
-                        models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
-                    }
-                }
-                logged_in = has_auth_file;
-            }
             _ => {}
         }
 
+        }
+        if !is_passive && logged_in {
+            if let Ok(v_out) = build_silent_command(&bin, &["--version".to_string()]).output() {
+                version = String::from_utf8_lossy(&v_out.stdout)
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
+            }
+        }
+
         let message = if logged_in {
+            let v_tag = if version.is_empty() { String::new() } else { format!(" ({version})") };
             if models.is_empty() {
-                format!("Terhubung ({version})")
+                format!("Terhubung{v_tag}")
             } else {
-                format!("Terhubung ({version}) · {} model terdeteksi", models.len())
+                format!("Terhubung{v_tag} · {} model terdeteksi", models.len())
             }
         } else {
             "CLI terdeteksi — klik Hubungkan Akun untuk login lewat browser.".to_string()
@@ -682,33 +969,141 @@ async fn cli_check_status(cli_kind: String) -> Result<CliStatusResult, String> {
     .map_err(|e| format!("Gagal memeriksa status CLI: {e}"))?
 }
 
+fn run_cli_login_with_browser(bin: &str, args: &[String]) -> Result<(bool, String), String> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    };
+
+    let mut child = build_silent_command_opts(bin, args, false, false)
+        .spawn()
+        .map_err(|e| format!("Gagal menjalankan proses login: {e}"))?;
+
+    let opened_browser = Arc::new(AtomicBool::new(false));
+    let collected = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    let stdout_handle = child.stdout.take().map(|out| {
+        let opened = Arc::clone(&opened_browser);
+        let buf = Arc::clone(&collected);
+        std::thread::spawn(move || {
+            let reader = BufReader::new(out);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(url) = extract_auth_url(&line) {
+                    if !opened.swap(true, Ordering::SeqCst) {
+                        open_url_in_browser(&url);
+                    }
+                }
+                if let Ok(mut guard) = buf.lock() {
+                    if guard.len() < 40 {
+                        guard.push(line);
+                    }
+                }
+            }
+        })
+    });
+
+    let stderr_handle = child.stderr.take().map(|err| {
+        let opened = Arc::clone(&opened_browser);
+        let buf = Arc::clone(&collected);
+        std::thread::spawn(move || {
+            let reader = BufReader::new(err);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(url) = extract_auth_url(&line) {
+                    if !opened.swap(true, Ordering::SeqCst) {
+                        open_url_in_browser(&url);
+                    }
+                }
+                if let Ok(mut guard) = buf.lock() {
+                    if guard.len() < 40 {
+                        guard.push(line);
+                    }
+                }
+            }
+        })
+    });
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let mut exit_ok = false;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                exit_ok = status.success();
+                break;
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("Waktu login habis (120 detik). Selesaikan login di browser lalu coba lagi.".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(e) => {
+                return Err(format!("Gagal memantau proses login: {e}"));
+            }
+        }
+    }
+
+    if let Some(h) = stdout_handle {
+        let _ = h.join();
+    }
+    if let Some(h) = stderr_handle {
+        let _ = h.join();
+    }
+
+    let detail = collected
+        .lock()
+        .map(|g| g.join("\n").trim().to_string())
+        .unwrap_or_default();
+    Ok((exit_ok, detail))
+}
+
 #[command]
 async fn cli_login(cli_kind: String) -> Result<String, String> {
     let kind = cli_kind.trim().to_lowercase();
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let bin = find_cli_binary(&kind).ok_or_else(|| {
             format!("{} belum terinstal di perangkat ini.", cli_display_label(&kind))
         })?;
 
-        let args: Vec<String> = match kind.as_str() {
-            "opencode" | "claudecode" => vec!["auth".to_string(), "login".to_string()],
+        let primary_args: Vec<String> = match kind.as_str() {
+            "antigravity" => vec!["acp".to_string(), "--login".to_string()],
+            "claudecode" => vec!["auth".to_string(), "login".to_string(), "--claudeai".to_string()],
+            "opencode" => vec!["auth".to_string(), "login".to_string()],
             _ => vec!["login".to_string()],
         };
 
-        let out = build_silent_command(&bin, &args)
-            .output()
-            .map_err(|e| format!("Gagal menjalankan proses login: {e}"))?;
+        let (mut ok, mut detail) = run_cli_login_with_browser(&bin, &primary_args)?;
 
-        if out.status.success() {
+        if !ok && kind == "claudecode" {
+            // Fallback for older Claude Code builds without `--claudeai` flag
+            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&bin, &["auth".to_string(), "login".to_string()]) {
+                if alt_ok || !alt_detail.is_empty() {
+                    ok = alt_ok;
+                    if !alt_detail.is_empty() {
+                        detail = alt_detail;
+                    }
+                }
+            }
+        } else if !ok && kind == "antigravity" {
+            // Fallback for Antigravity builds that use `agy login`
+            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&bin, &["login".to_string()]) {
+                if alt_ok {
+                    ok = true;
+                    detail = alt_detail;
+                }
+            }
+        }
+
+        if ok || has_local_cli_credentials(&kind) {
             Ok("Login berhasil! Akun paket AI sudah terhubung.".to_string())
         } else {
-            let err_text = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            let out_text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            let detail = if !err_text.is_empty() { err_text } else { out_text };
-            Err(if detail.is_empty() {
-                "Login dibatalkan atau membutuhkan interaksi di browser. Silakan coba lagi.".to_string()
+            let clean_detail = strip_ansi(&detail).trim().to_string();
+            Err(if clean_detail.is_empty() {
+                "Login dibatalkan atau belum selesai di browser. Silakan coba lagi.".to_string()
             } else {
-                format!("Login gagal: {}", detail.chars().take(240).collect::<String>())
+                format!("Login gagal: {}", clean_detail.chars().take(240).collect::<String>())
             })
         }
     })
@@ -719,7 +1114,7 @@ async fn cli_login(cli_kind: String) -> Result<String, String> {
 #[command]
 async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Result<String, String> {
     let kind = cli_kind.trim().to_lowercase();
-    tauri::async_runtime::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let bin = find_cli_binary(&kind).ok_or_else(|| {
             format!("{} tidak ditemukan di perangkat ini.", cli_display_label(&kind))
         })?;
@@ -885,7 +1280,7 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                 }
                 args.push("-".to_string());
 
-                let mut child = build_silent_command(&bin, &args)
+                let mut child = build_silent_command_opts(&bin, &args, true, true)
                     .spawn()
                     .map_err(|e| format!("Gagal menjalankan Codex CLI: {e}"))?;
 
@@ -928,7 +1323,6 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
     .await
     .map_err(|e| format!("Gagal menjalankan CLI: {e}"))?
 }
-
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -988,9 +1382,10 @@ fn count_recent_files(dir: PathBuf, max_age_secs: u64) -> usize {
 }
 
 #[command]
-async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
+async fn cli_get_usage(cli_kind: String, passive: Option<bool>) -> Result<CliUsageResult, String> {
     let kind = cli_kind.trim().to_lowercase();
-    tauri::async_runtime::spawn_blocking(move || {
+    let is_passive = passive.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || -> Result<CliUsageResult, String> {
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
@@ -1020,7 +1415,76 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
             });
         };
 
-        let mut logged_in = false;
+        let local_creds = has_local_cli_credentials(&kind);
+
+        // PASSIVE MODE (default when opening app / Penyedia AI):
+        // ZERO subprocesses spawned -> ZERO terminal windows can EVER flash or open!
+        if is_passive {
+            let models = if local_creds { default_cli_models(&kind) } else { Vec::new() };
+            let (headline, detail) = if local_creds {
+                match kind.as_str() {
+                    "codex" => {
+                        let sessions_7d = user_home_dir()
+                            .map(|h| count_recent_files(h.join(".codex").join("sessions"), 7 * 86400))
+                            .unwrap_or(0);
+                        (
+                            if sessions_7d > 0 {
+                                format!("Terhubung · {sessions_7d} sesi (7 hari terakhir)")
+                            } else {
+                                "Terhubung · Paket ChatGPT aktif".to_string()
+                            },
+                            "Memakai kuota langganan ChatGPT Plus/Pro tanpa API key.".to_string(),
+                        )
+                    }
+                    "claudecode" => {
+                        let sessions_7d = user_home_dir()
+                            .map(|h| count_recent_files(h.join(".claude").join("projects"), 7 * 86400))
+                            .unwrap_or(0);
+                        (
+                            if sessions_7d > 0 {
+                                format!("Terhubung · {sessions_7d} aktivitas (7 hari)")
+                            } else {
+                                "Terhubung · Paket Claude aktif".to_string()
+                            },
+                            "Memakai kuota Claude Pro/Max tanpa API key.".to_string(),
+                        )
+                    }
+                    "antigravity" => (
+                        "Terhubung · Paket Google AI".to_string(),
+                        "Klik Segarkan Usage untuk membaca kuota terbaru.".to_string(),
+                    ),
+                    "opencode" => (
+                        "Terhubung · OpenCode aktif".to_string(),
+                        "Klik Segarkan Usage untuk membaca statistik 7 hari.".to_string(),
+                    ),
+                    "commandcode" => (
+                        "Terhubung · Command Code aktif".to_string(),
+                        "Akun terverifikasi di ~/.commandcode/auth.json.".to_string(),
+                    ),
+                    _ => ("Terhubung".to_string(), "Siap digunakan.".to_string()),
+                }
+            } else {
+                (
+                    "Belum login".to_string(),
+                    "Klik Hubungkan untuk login lewat browser tanpa terminal.".to_string(),
+                )
+            };
+
+            return Ok(CliUsageResult {
+                cli_kind: kind,
+                installed: true,
+                logged_in: local_creds,
+                plan_label,
+                percent_used: None,
+                headline,
+                detail,
+                models,
+                checked_at: now_ms,
+            });
+        }
+
+        // ACTIVE MODE (only when user explicitly clicks "Segarkan Usage" or finishes login on THIS provider)
+        let mut logged_in = local_creds;
         let mut percent_used: Option<u8> = None;
         let mut headline = "Belum login".to_string();
         let mut detail = "Klik Hubungkan untuk login lewat browser tanpa terminal.".to_string();
@@ -1028,16 +1492,13 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
 
         match kind.as_str() {
             "antigravity" => {
-                logged_in = build_silent_command(&bin, &["login".to_string(), "--status".to_string()])
-                    .output()
-                    .map(|o| o.status.success())
-                    .unwrap_or(false);
-                if logged_in {
-                    if let Ok(m_out) = build_silent_command(&bin, &["models".to_string()]).output() {
-                        if m_out.status.success() {
-                            models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
-                        }
+                if let Ok(m_out) = build_silent_command(&bin, &["models".to_string()]).output() {
+                    if m_out.status.success() {
+                        models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
                     }
+                }
+                logged_in = !models.is_empty() || local_creds;
+                if logged_in {
                     if let Ok(u_out) = build_silent_command(&bin, &["usage".to_string()]).output() {
                         let raw = String::from_utf8_lossy(&u_out.stdout).trim().to_string();
                         percent_used = extract_first_percent(&raw);
@@ -1057,16 +1518,10 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
             }
             "codex" => {
                 let auth_out = build_silent_command(&bin, &["login".to_string(), "status".to_string()]).output().ok();
-                logged_in = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+                let status_ok = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+                logged_in = status_ok || local_creds;
                 if logged_in {
-                    if let Some(cfg_model) = read_codex_configured_model() {
-                        models.push(cfg_model);
-                    }
-                    for m in ["gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.1-codex", "o4-mini"] {
-                        if !models.iter().any(|x| x == m) {
-                            models.push(m.to_string());
-                        }
-                    }
+                    models = default_cli_models("codex");
                     let sessions_7d = user_home_dir()
                         .map(|h| count_recent_files(h.join(".codex").join("sessions"), 7 * 86400))
                         .unwrap_or(0);
@@ -1088,9 +1543,10 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
             }
             "claudecode" => {
                 let auth_out = build_silent_command(&bin, &["auth".to_string(), "status".to_string()]).output().ok();
-                logged_in = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+                let status_ok = auth_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+                logged_in = status_ok || local_creds;
                 if logged_in {
-                    models = vec!["sonnet".to_string(), "opus".to_string(), "haiku".to_string()];
+                    models = default_cli_models("claudecode");
                     let raw = auth_out
                         .as_ref()
                         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
@@ -1122,10 +1578,7 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
                         models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
                     }
                 }
-                let has_auth = user_home_dir()
-                    .map(|h| h.join(".local").join("share").join("opencode").join("auth.json").is_file())
-                    .unwrap_or(false);
-                logged_in = !models.is_empty() || has_auth;
+                logged_in = !models.is_empty() || local_creds;
                 if logged_in {
                     if let Ok(s_out) = build_silent_command(&bin, &["stats".to_string(), "--days".to_string(), "7".to_string()]).output() {
                         let raw = String::from_utf8_lossy(&s_out.stdout).trim().to_string();
@@ -1145,16 +1598,12 @@ async fn cli_get_usage(cli_kind: String) -> Result<CliUsageResult, String> {
                 }
             }
             "commandcode" => {
-                let has_auth = user_home_dir()
-                    .map(|h| h.join(".commandcode").join("auth.json").is_file())
-                    .unwrap_or(false);
-                if let Ok(m_out) = build_silent_command(&bin, &["--list-models".to_string()]).output() {
-                    if m_out.status.success() {
-                        models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
-                    }
-                }
-                logged_in = has_auth;
                 if logged_in {
+                    if let Ok(m_out) = build_silent_command(&bin, &["--list-models".to_string()]).output() {
+                        if m_out.status.success() {
+                            models = parse_cli_models_output(&String::from_utf8_lossy(&m_out.stdout));
+                        }
+                    }
                     headline = if !models.is_empty() {
                         format!("Terhubung · {} model terbuka aktif", models.len())
                     } else {

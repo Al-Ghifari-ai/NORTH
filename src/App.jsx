@@ -38,6 +38,7 @@ import {
   buildTutorSystemPrompt,
   buildQuizSystemPrompt,
   extractNextStep,
+  extractInlineQuiz,
 } from './prompts.js';
 import { LANGUAGES, getLangCode, t } from './i18n.js';
 import MarkdownView from './markdown.jsx';
@@ -276,6 +277,7 @@ export default function App() {
   const [acctColorDraft, setAcctColorDraft] = useState('#1d4ed8');
   const [acctPhotoDraft, setAcctPhotoDraft] = useState('');
   const avatarFileInputRef = useRef(null);
+  const bgFileInputRef = useRef(null);
   const [selectedTopicName, setSelectedTopicName] = useState(
     () => loadState().progress.topics[0]?.name || 'Artificial Intelligence'
   );
@@ -645,6 +647,14 @@ export default function App() {
     setChatError('');
   }
 
+  function handleSmartNewChat() {
+    if (state.activeTab !== 'chat' && state.conversations.length > 0) {
+      updateState({ screen: 'app', activeTab: 'chat' });
+      return;
+    }
+    handleNewChat();
+  }
+
   function handleDeleteConv(e, id) {
     e.stopPropagation();
     updateState((prev) => {
@@ -808,12 +818,14 @@ export default function App() {
         messages: nextHistory.slice(-12),
       });
 
-      const { body, nextStep } = extractNextStep(rawReply);
+      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(rawReply, convTopic);
+      const { body, nextStep } = extractNextStep(bodyNoQuiz);
       const aiMsg = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: body || rawReply,
+        content: body || bodyNoQuiz || rawReply,
         nextStep,
+        quiz: inlineQuiz || null,
         modelLabel: `${activeModel} · ${state.reasoningEffort}`,
         timestamp: Date.now(),
       };
@@ -1037,6 +1049,33 @@ export default function App() {
     );
   }
 
+  
+  function handleBgFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1920;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+        setSetting('customBgDataUrl', dataUrl);
+        showToast?.('Latar belakang diperbarui');
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function handleAvatarFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1055,6 +1094,10 @@ export default function App() {
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         setAcctPhotoDraft(dataUrl);
+        if (!editingAccount) {
+          updateState((prev) => ({ ...prev, account: { ...prev.account, avatarDataUrl: dataUrl } }));
+          showToast?.(t(lang, 'saved'));
+        }
       };
       img.src = String(reader.result || '');
     };
@@ -1647,9 +1690,50 @@ export default function App() {
                     ))}
                   </div>
                 </div>
-                <div className="settings-row">
-                  <span>{t(lang, 'backgroundLabel')}</span>
-                  <span className="settings-pill-badge">{t(lang, 'skyClouds')}</span>
+                <div className="settings-row settings-bg-row">
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{t(lang, 'backgroundLabel')}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                      {s.customBgDataUrl ? 'Gambar lokal kustom aktif' : t(lang, 'skyClouds')}
+                    </div>
+                  </div>
+                  <div className="settings-bg-controls">
+                    <div
+                      className="settings-bg-thumb"
+                      style={{
+                        backgroundImage: s.customBgDataUrl
+                          ? `url("${s.customBgDataUrl}")`
+                          : "url('/bg-app.jpg')",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-white-outline"
+                      onClick={() => bgFileInputRef.current?.click()}
+                    >
+                      <Camera size={14} />
+                      <span>Pilih Gambar</span>
+                    </button>
+                    {s.customBgDataUrl && (
+                      <button
+                        type="button"
+                        className="btn-white-outline"
+                        onClick={() => {
+                          setSetting('customBgDataUrl', '');
+                          showToast?.('Latar belakang dikembalikan ke default');
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                    <input
+                      ref={bgFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handleBgFileChange}
+                    />
+                  </div>
                 </div>
               </>
             )}
@@ -1708,7 +1792,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.8</span>
+                  <span className="settings-pill-badge">v0.6.2.9</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -1810,7 +1894,14 @@ export default function App() {
         : t(lang, 'baseCampTitle');
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={
+        state.settings?.customBgDataUrl
+          ? { '--custom-bg-image': `url("${state.settings.customBgDataUrl}")` }
+          : undefined
+      }
+    >
       {/* CLEANER SIDEBAR */}
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-brand-row">
@@ -1832,13 +1923,13 @@ export default function App() {
           <button
             type="button"
             className="new-chat-circle"
-            title={`${t(lang, 'newChat')} (${modKey}+N)`}
-            onClick={() => handleNewChat()}
+            title={state.activeTab !== 'chat' && state.conversations.length > 0 ? 'Kembali ke Chat' : `${t(lang, 'newChat')} (${modKey}+N)`}
+            onClick={handleSmartNewChat}
           >
             <Plus size={17} />
           </button>
         ) : (
-          <button type="button" className="new-chat-btn" onClick={() => handleNewChat()}>
+          <button type="button" className="new-chat-btn" onClick={handleSmartNewChat}>
             <Plus size={16} />
             <span>{t(lang, 'newChat')}</span>
           </button>
@@ -2167,7 +2258,7 @@ export default function App() {
                       <div className="user-bubble">{msg.content}</div>
                     </div>
                   ) : (
-                    <div key={msg.id} className="msg-row-ai anim-ai-rise">
+                    <div key={msg.id} className="msg-row-ai msg-ai-stack anim-ai-rise">
                       <article className="ai-card">
                         <div className="ai-card-header">
                           <div className="ai-card-identity">
@@ -2214,6 +2305,19 @@ export default function App() {
                           </div>
                         )}
                       </article>
+                      {msg.quiz && msg.quiz.questions?.length > 0 && (
+                        <div className="inline-quiz-wrap">
+                          <div className="inline-quiz-badge">
+                            <Sparkles size={13} />
+                            <span>{msg.quiz.title || 'Kuis Pemahaman'}</span>
+                          </div>
+                          <QuizCard
+                            quiz={msg.quiz}
+                            lang={lang}
+                            onComplete={handleQuizComplete}
+                          />
+                        </div>
+                      )}
                     </div>
                   )
                 )}
@@ -2317,7 +2421,7 @@ export default function App() {
 
         {/* TAB: PROGRES BELAJAR (EXACT SCULPTED MOUNTAIN + REAL ZERO-START STATS) */}
         {state.activeTab === 'progress' && (
-          <div className="progress-scroll-area">
+          <div key="tab-progress" className="progress-scroll-area anim-panel-playful">
             <div className="progress-card anim-card-scale-in">
               <div className="progress-head">
                 <div>
@@ -2396,16 +2500,24 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB: PROFIL BELAJAR */}
+        {/* TAB: PROFIL BELAJAR (BESPOKE LEARNING BLUEPRINT) */}
         {state.activeTab === 'profile' && (
-          <div className="progress-scroll-area">
-            <div className="inner-panel-card anim-card-scale-in">
-              <div className="progress-head" style={{ marginBottom: 18 }}>
-                <div>
-                  <h2 className="progress-title">{t(lang, 'learningProfile')}</h2>
-                  <p className="progress-subtitle">
-                    {t(lang, 'profileSub')}
-                  </p>
+          <div key="tab-profile" className="progress-scroll-area anim-panel-playful">
+            <div className="inner-panel-card lp-studio-card">
+              <div className="lp-hero">
+                <div className="lp-hero-left">
+                  <div className="lp-crest" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+                      <path d="M14 3L25 22H3L14 3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                      <path d="M9.5 14.5L14 11L18.5 14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="14" cy="18.2" r="1.4" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div className="lp-eyebrow">KOMPAS BELAJAR</div>
+                    <h2 className="lp-title">{t(lang, 'learningProfile')}</h2>
+                    <p className="lp-subtitle">{t(lang, 'profileSub')}</p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -2415,29 +2527,44 @@ export default function App() {
                     updateState({ screen: 'onboarding' });
                   }}
                 >
-                  {t(lang, 'editOnboardingBtn')}
+                  <Edit3 size={14} />
+                  <span>{t(lang, 'editOnboardingBtn')}</span>
                 </button>
               </div>
 
-              <div className="settings-row">
-                <span>{t(lang, 'focusTopicLabel')}</span>
-                <strong>{(state.profile.topics || []).join(', ') || '-'}</strong>
+              <div className="lp-topics-band">
+                <div className="lp-band-label">{t(lang, 'focusTopicLabel')}</div>
+                <div className="lp-topic-pills">
+                  {(state.profile.topics && state.profile.topics.length ? state.profile.topics : ['Umum']).map((tp, idx) => (
+                    <span
+                      key={tp}
+                      className="lp-topic-pill"
+                      style={{ animationDelay: `${idx * 45}ms` }}
+                    >
+                      <span className="lp-topic-dot" />
+                      {tp}
+                    </span>
+                  ))}
+                </div>
               </div>
-              <div className="settings-row">
-                <span>{t(lang, 'currentLevelLabel')}</span>
-                <strong>{state.profile.level}</strong>
-              </div>
-              <div className="settings-row">
-                <span>{t(lang, 'learningGoalLabel')}</span>
-                <strong>{state.profile.goal}</strong>
-              </div>
-              <div className="settings-row">
-                <span>{t(lang, 'explainStyleLabel')}</span>
-                <strong>{state.profile.style}</strong>
-              </div>
-              <div className="settings-row">
-                <span>{t(lang, 'dailyTargetLabel')}</span>
-                <strong>{state.profile.dailyMinutes}</strong>
+
+              <div className="lp-spec-grid">
+                <div className="lp-spec-cell">
+                  <span className="lp-spec-k">{t(lang, 'currentLevelLabel')}</span>
+                  <strong className="lp-spec-v">{state.profile.level || 'Pemula'}</strong>
+                </div>
+                <div className="lp-spec-cell">
+                  <span className="lp-spec-k">{t(lang, 'dailyTargetLabel')}</span>
+                  <strong className="lp-spec-v">{state.profile.dailyMinutes || '15 mnt/hari'}</strong>
+                </div>
+                <div className="lp-spec-cell">
+                  <span className="lp-spec-k">{t(lang, 'explainStyleLabel')}</span>
+                  <strong className="lp-spec-v">{state.profile.style || state.tutorMode}</strong>
+                </div>
+                <div className="lp-spec-cell">
+                  <span className="lp-spec-k">{t(lang, 'learningGoalLabel')}</span>
+                  <strong className="lp-spec-v">{state.profile.goal || 'Membangun pemahaman bertahap'}</strong>
+                </div>
               </div>
             </div>
           </div>
@@ -2455,65 +2582,61 @@ export default function App() {
           />
         )}
 
-        {/* TAB: MY ACCOUNT (REFINED EDITORIAL PROFILE + PHOTO UPLOAD) */}
+        {/* TAB: MY ACCOUNT (BESPOKE ALPINE STUDIO PASSPORT) */}
         {state.activeTab === 'account' && (
-          <div className="progress-scroll-area">
-            <div className="inner-panel-card acct-card anim-card-scale-in">
-              <div
-                className="acct-banner"
-                style={{
-                  background: `linear-gradient(135deg, ${state.account?.avatarColor || '#1d4ed8'}38 0%, rgba(255,255,255,0.12) 100%)`,
-                }}
-              />
-
-              <div className="acct-header-row">
+          <div key="tab-account" className="progress-scroll-area anim-panel-playful">
+            <div className="inner-panel-card acct-card acct-passport">
+              <div className="acct-header-row acct-passport-head">
                 <div className="acct-identity">
-                  <div className="acct-avatar-shell">
+                  <div
+                    className="acct-medallion"
+                    onClick={() => avatarFileInputRef.current?.click()}
+                    title="Klik untuk ganti foto profil"
+                  >
+                    <div className="acct-medallion-ring" />
                     {(editingAccount ? acctPhotoDraft : state.account?.avatarDataUrl) ? (
                       <img
                         src={editingAccount ? acctPhotoDraft : state.account.avatarDataUrl}
                         alt=""
-                        className="acct-avatar-photo"
+                        className="acct-medallion-photo"
                       />
                     ) : (
                       <div
-                        className="acct-avatar-initials"
+                        className="acct-medallion-emblem"
                         style={{
-                          background: editingAccount
+                          '--accent-tint': editingAccount
                             ? acctColorDraft
-                            : state.account?.avatarColor || '#1d4ed8',
+                            : state.account?.avatarColor || '#3b82f6',
                         }}
                       >
-                        {(
-                          (editingAccount ? acctNameDraft : state.account?.displayName)?.trim() ||
-                          t(lang, 'defaultDisplayName')
-                        )
-                          .slice(0, 2)
-                          .toUpperCase()}
+                        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                          <path d="M5 26L15 11L21 20L25 15L31 26H5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                          <circle cx="24.5" cy="9.5" r="2.2" fill="currentColor" opacity="0.8" />
+                        </svg>
                       </div>
                     )}
-                    {editingAccount && (
-                      <button
-                        type="button"
-                        className="acct-avatar-cam-btn"
-                        onClick={() => avatarFileInputRef.current?.click()}
-                        title={t(lang, 'uploadPhotoBtn')}
-                      >
-                        <Camera size={14} />
-                      </button>
-                    )}
+                    <span className="acct-medallion-cam" aria-hidden="true">
+                      <Camera size={12} />
+                    </span>
                   </div>
 
                   <div className="acct-identity-text">
-                    <div className="acct-name-line">
-                      <h2 className="acct-display-name">
-                        {state.account?.displayName?.trim() || t(lang, 'defaultDisplayName')}
-                      </h2>
+                    <div className="acct-eyebrow-row">
+                      <span className="acct-rank-tag">
+                        {(state.progress.studyMinutes || 0) >= 120
+                          ? 'Summit Seeker'
+                          : (state.progress.studyMinutes || 0) >= 30
+                            ? 'Ridge Walker'
+                            : 'Base Camp Explorer'}
+                      </span>
                       <span className="acct-status-pill">
                         <span className="acct-status-dot" />
                         <span>{t(lang, 'localMode')}</span>
                       </span>
                     </div>
+                    <h2 className="acct-display-name">
+                      {state.account?.displayName?.trim() || t(lang, 'defaultDisplayName')}
+                    </h2>
                     <p className="acct-bio">
                       {state.account?.bio?.trim() || t(lang, 'defaultBio')}
                     </p>
@@ -2729,7 +2852,7 @@ export default function App() {
 
         {/* TAB: SAVED MATERIALS */}
         {state.activeTab === 'saved' && (
-          <div className="progress-scroll-area">
+          <div key="tab-saved" className="progress-scroll-area anim-panel-playful">
             <div className="inner-panel-card anim-card-scale-in">
               <h2 className="progress-title" style={{ marginBottom: 4 }}>
                 {t(lang, 'savedMaterials')}

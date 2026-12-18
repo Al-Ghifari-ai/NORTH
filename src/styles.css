@@ -677,7 +677,7 @@ textarea {
 }
 
 .bg-settings-screen {
-  background-image: url('/bg-app.jpg');
+  background-image: var(--custom-bg-image, url('/bg-app.jpg'));
 }
 
 [data-theme='dark'] .bg-setup-screen::before,
@@ -1045,7 +1045,7 @@ textarea {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-image: url('/bg-app.jpg');
+  background-image: var(--custom-bg-image, url('/bg-app.jpg'));
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
@@ -3541,10 +3541,16 @@ select.topic-select option {
   50% { opacity: 1; }
 }
 
+.ph-scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 24px 36px;
+}
+
 .ph-sheet {
   max-width: 760px;
-  margin: 0 auto;
-  padding: 28px 30px 30px;
+  margin: 4px auto 16px;
+  padding: 24px 28px 28px;
 }
 
 .ph-header {
@@ -4120,4 +4126,741 @@ select.topic-select option {
   width: 28px;
   height: 28px;
   cursor: pointer;
+}
+
+/* === Inline Explanation + Interactive Quiz Stack (v0.6.2.10) === */
+.msg-ai-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.inline-quiz-wrap {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-quiz-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-1);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+[data-theme='dark'] .inline-quiz-badge {
+  background: rgba(30, 41, 59, 0.76);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+}
+
+.inline-quiz-wrap .quiz-card {
+  margin: 0;
+  max-width: 100%;
+}
+
+/* ============================================================================
+   NORTH v0.6.9 — Luminous Frosted Glass, Playful Animations & Bespoke Studio UI
+   ============================================================================ */
+
+/* 1. Eliminate jarring black elements in Light Mode -> Frosted White Glass */
+.user-bubble {
+  background: rgba(255, 255, 255, 0.84) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  box-shadow: 0 8px 26px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.new-chat-btn,
+.new-chat-circle {
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  backdrop-filter: blur(18px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.new-chat-btn:hover,
+.new-chat-circle:hover {
+  background: rgba(255, 255, 255, 0.95) !important;
+  transform: translateY(-1.5px) scale(1.015) !important;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.14) !important;
+}
+
+.new-chat-btn:active,
+.new-chat-circle:active {
+  transform: scale(0.97) !important;
+}
+
+.btn-dark-solid,
+.ph-pill-btn.primary {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.btn-dark-solid:hover,
+.ph-pill-btn.primary:hover {
+  background: rgba(255, 255, 255, 0.98) !important;
+  transform: translateY(-1px) scale(1.02) !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.14) !important;
+}
+
+.sidebar-count-badge {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #1e293b !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+}
+
+.composer-send-btn {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08) !important;
+}
+
+.composer-send-btn:not(:disabled):hover {
+  background: #ffffff !important;
+  transform: scale(1.06) !important;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.16) !important;
+}
+
+.provider-pill.active,
+.onb-chip.active {
+  background: rgba(255, 255, 255, 0.95) !important;
+  color: #0f172a !important;
+  border: 1.5px solid rgba(59, 130, 246, 0.55) !important;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14) !important;
+}
+
+/* 2. Cohesive Dark Mode Smoked-Obsidian Glass Parity */
+[data-theme='dark'] .user-bubble {
+  background: rgba(30, 41, 59, 0.78) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .new-chat-btn,
+[data-theme='dark'] .new-chat-circle,
+[data-theme='dark'] .btn-dark-solid,
+[data-theme='dark'] .ph-pill-btn.primary {
+  background: rgba(30, 41, 59, 0.82) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme='dark'] .new-chat-btn:hover,
+[data-theme='dark'] .new-chat-circle:hover,
+[data-theme='dark'] .btn-dark-solid:hover,
+[data-theme='dark'] .ph-pill-btn.primary:hover {
+  background: rgba(51, 65, 85, 0.9) !important;
+  border-color: rgba(148, 163, 184, 0.38) !important;
+}
+
+[data-theme='dark'] .sidebar-count-badge {
+  background: rgba(51, 65, 85, 0.85) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme='dark'] .composer-send-btn {
+  background: rgba(51, 65, 85, 0.9) !important;
+  color: #f8fafc !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-theme='dark'] .provider-pill.active,
+[data-theme='dark'] .onb-chip.active {
+  background: rgba(51, 65, 85, 0.92) !important;
+  color: #f8fafc !important;
+  border: 1.5px solid rgba(96, 165, 250, 0.6) !important;
+}
+
+/* 3. Playful Spring Animations for Sidebar & Tab Transitions */
+@keyframes panelPlayfulIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.982);
+    filter: blur(4px);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.003);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes navIconPop {
+  0% { transform: scale(1) rotate(0deg); }
+  40% { transform: scale(1.24) rotate(-8deg); }
+  72% { transform: scale(0.95) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.anim-panel-playful {
+  animation: panelPlayfulIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sidebar-nav-item {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, color 0.2s ease !important;
+}
+
+.sidebar-nav-item:hover {
+  transform: translateX(3px);
+}
+
+.sidebar-nav-item:active {
+  transform: scale(0.96);
+}
+
+.sidebar-nav-item.active svg {
+  animation: navIconPop 0.44s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 4. Custom Local Background Picker in Settings */
+.settings-bg-row {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.settings-bg-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-bg-thumb {
+  width: 52px;
+  height: 34px;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+}
+
+/* 5. Bespoke Alpine Studio Passport (Akun Saya) */
+.acct-passport {
+  padding: 28px 30px !important;
+}
+
+.acct-passport-head {
+  padding-top: 4px !important;
+  margin-top: 0 !important;
+  margin-bottom: 24px !important;
+  align-items: center !important;
+}
+
+.acct-medallion {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.acct-medallion:hover {
+  transform: scale(1.05) rotate(-2deg);
+}
+
+.acct-medallion-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(59, 130, 246, 0.38);
+  pointer-events: none;
+  transition: transform 0.6s ease;
+}
+
+.acct-medallion:hover .acct-medallion-ring {
+  transform: rotate(35deg);
+}
+
+.acct-medallion-photo {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+}
+
+.acct-medallion-emblem {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #0f172a;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.96), color-mix(in srgb, var(--accent-tint, #3b82f6) 24%, rgba(255, 255, 255, 0.72)));
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+[data-theme='dark'] .acct-medallion-emblem {
+  color: #f8fafc;
+  background: radial-gradient(circle at 30% 25%, rgba(51, 65, 85, 0.95), color-mix(in srgb, var(--accent-tint, #3b82f6) 35%, rgba(15, 23, 42, 0.9)));
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.acct-medallion-cam {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme='dark'] .acct-medallion-cam {
+  background: rgba(30, 41, 59, 0.95);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.acct-eyebrow-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.acct-rank-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #1d4ed8;
+}
+
+[data-theme='dark'] .acct-rank-tag {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+/* 6. Bespoke Learning Blueprint (Profil Belajar) */
+.lp-studio-card {
+  padding: 28px 30px !important;
+}
+
+.lp-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 22px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] .lp-hero {
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+}
+
+.lp-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.lp-crest {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  color: #1d4ed8;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(219, 234, 254, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.1);
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .lp-crest {
+  color: #93c5fd;
+  background: linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(30, 58, 138, 0.35));
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+.lp-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #2563eb;
+  margin-bottom: 2px;
+}
+
+[data-theme='dark'] .lp-eyebrow {
+  color: #93c5fd;
+}
+
+.lp-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.lp-subtitle {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.lp-topics-band {
+  padding: 20px 0;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] .lp-topics-band {
+  border-bottom-color: rgba(255, 255, 255, 0.09);
+}
+
+.lp-band-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-bottom: 10px;
+}
+
+.lp-topic-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lp-topic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  animation: panelPlayfulIn 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+[data-theme='dark'] .lp-topic-pill {
+  background: rgba(30, 41, 59, 0.78);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #f1f5f9;
+}
+
+.lp-topic-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+
+.lp-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+  padding-top: 22px;
+}
+
+@media (max-width: 640px) {
+  .lp-spec-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lp-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(59, 130, 246, 0.28);
+}
+
+.lp-spec-k {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.lp-spec-v {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+/* ============================================================================
+   NORTH v0.6.2.9 — Liquid Glass Refractive Surface System (Light & Dark Mode)
+   ============================================================================ */
+
+/* Core Liquid Glass cards & panels */
+.ai-card,
+.inner-panel-card,
+.quiz-card,
+.settings-modal,
+.onb-card,
+.provider-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.44) 50%,
+    rgba(232, 244, 255, 0.58) 100%
+  ) !important;
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    0 14px 38px rgba(15, 23, 42, 0.10),
+    0 2px 10px rgba(59, 130, 246, 0.06),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    inset 1px 0 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+/* Liquid Glass sidebar */
+.sidebar {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(241, 248, 255, 0.48) 55%,
+    rgba(255, 255, 255, 0.60) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(215%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(215%) brightness(1.04) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    4px 0 28px rgba(15, 23, 42, 0.07),
+    inset -1px 0 0 rgba(255, 255, 255, 0.65) !important;
+}
+
+/* Liquid Glass user bubble — translucent refractive droplet matching AI card */
+.user-bubble {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(239, 246, 255, 0.56) 55%,
+    rgba(255, 255, 255, 0.72) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(220%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(220%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.09),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(147, 197, 253, 0.25) !important;
+}
+
+/* Liquid Glass floating composer, topbar pills & primary buttons */
+.composer-box,
+.new-chat-btn,
+.new-chat-circle,
+.btn-dark-solid,
+.btn-white-outline,
+.ph-pill-btn.primary,
+.pill-quiz-white-btn,
+.model-pill-btn,
+.topbar-icon-btn {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(255, 255, 255, 0.52) 55%,
+    rgba(235, 246, 255, 0.68) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(210%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(210%) brightness(1.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
+  box-shadow:
+    0 8px 24px rgba(15, 23, 42, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.30) !important;
+}
+
+.composer-box.expanded,
+.composer-box:focus-within {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(244, 249, 255, 0.68) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.98) !important;
+  box-shadow:
+    0 14px 36px rgba(37, 99, 235, 0.14),
+    0 0 0 3px rgba(255, 255, 255, 0.35),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+}
+
+.new-chat-btn:hover,
+.new-chat-circle:hover,
+.btn-dark-solid:hover,
+.btn-white-outline:hover,
+.ph-pill-btn.primary:hover,
+.pill-quiz-white-btn:hover {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(239, 246, 255, 0.74) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 1) !important;
+  box-shadow:
+    0 10px 28px rgba(37, 99, 235, 0.15),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+}
+
+/* Liquid Glass quiz options & inner interactive pills */
+.quiz-option,
+.lp-topic-pill,
+.inline-quiz-badge,
+.ph-active-chip {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(255, 255, 255, 0.48) 100%
+  ) !important;
+  backdrop-filter: blur(18px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(195%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.84) !important;
+  box-shadow:
+    0 4px 14px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+.quiz-option:hover:not(:disabled) {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.90) 0%,
+    rgba(235, 246, 255, 0.74) 100%
+  ) !important;
+  transform: translateY(-1.5px) scale(1.008);
+}
+
+/* Dark Mode — Smoked-Sapphire Liquid Glass */
+[data-theme='dark'] .ai-card,
+[data-theme='dark'] .inner-panel-card,
+[data-theme='dark'] .quiz-card,
+[data-theme='dark'] .settings-modal,
+[data-theme='dark'] .onb-card,
+[data-theme='dark'] .provider-card {
+  background: linear-gradient(
+    145deg,
+    rgba(30, 41, 59, 0.62) 0%,
+    rgba(15, 23, 42, 0.50) 55%,
+    rgba(30, 58, 138, 0.24) 100%
+  ) !important;
+  backdrop-filter: blur(30px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(195%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 16px 42px rgba(0, 0, 0, 0.42),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+[data-theme='dark'] .sidebar {
+  background: linear-gradient(
+    165deg,
+    rgba(15, 23, 42, 0.68) 0%,
+    rgba(30, 41, 59, 0.54) 60%,
+    rgba(15, 23, 42, 0.70) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(190%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.13) !important;
+}
+
+[data-theme='dark'] .user-bubble {
+  background: linear-gradient(
+    135deg,
+    rgba(51, 65, 85, 0.68) 0%,
+    rgba(30, 41, 59, 0.56) 60%,
+    rgba(37, 99, 235, 0.22) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(200%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.36),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+[data-theme='dark'] .composer-box,
+[data-theme='dark'] .new-chat-btn,
+[data-theme='dark'] .new-chat-circle,
+[data-theme='dark'] .btn-dark-solid,
+[data-theme='dark'] .btn-white-outline,
+[data-theme='dark'] .ph-pill-btn.primary,
+[data-theme='dark'] .pill-quiz-white-btn,
+[data-theme='dark'] .model-pill-btn,
+[data-theme='dark'] .topbar-icon-btn,
+[data-theme='dark'] .quiz-option,
+[data-theme='dark'] .lp-topic-pill,
+[data-theme='dark'] .inline-quiz-badge,
+[data-theme='dark'] .ph-active-chip {
+  background: linear-gradient(
+    145deg,
+    rgba(51, 65, 85, 0.64) 0%,
+    rgba(30, 41, 59, 0.52) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.20) !important;
+}
+
+[data-theme='dark'] .new-chat-btn:hover,
+[data-theme='dark'] .new-chat-circle:hover,
+[data-theme='dark'] .btn-dark-solid:hover,
+[data-theme='dark'] .btn-white-outline:hover,
+[data-theme='dark'] .ph-pill-btn.primary:hover,
+[data-theme='dark'] .pill-quiz-white-btn:hover,
+[data-theme='dark'] .quiz-option:hover:not(:disabled) {
+  background: linear-gradient(
+    145deg,
+    rgba(71, 85, 105, 0.74) 0%,
+    rgba(30, 41, 59, 0.66) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
 }

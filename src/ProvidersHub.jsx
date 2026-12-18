@@ -109,10 +109,10 @@ export default function ProvidersHub({
       ? state.customConfig?.model || editingDetectedModels[0] || editingApiProvider.defaultModel
       : editingDetectedModels[0] || editingApiProvider.defaultModel);
 
-  async function fetchOneUsage(cliKind) {
+  async function fetchOneUsage(cliKind, passive = true) {
     setLoadingMap((prev) => ({ ...prev, [cliKind]: true }));
     try {
-      const res = await cliGetUsage(cliKind);
+      const res = await cliGetUsage(cliKind, passive);
       setUsageMap((prev) => ({ ...prev, [cliKind]: res }));
       if (res?.loggedIn && res.models?.length > 0) {
         const cur = state.selectedModels?.[cliKind];
@@ -139,7 +139,7 @@ export default function ProvidersHub({
   async function refreshAllUsage() {
     if (refreshingAll) return;
     setRefreshingAll(true);
-    await Promise.allSettled(CLI_PROVIDERS.map((p) => fetchOneUsage(p.cliKind)));
+    await Promise.allSettled(CLI_PROVIDERS.map((p) => fetchOneUsage(p.cliKind, true)));
     setRefreshingAll(false);
   }
 
@@ -154,7 +154,7 @@ export default function ProvidersHub({
     try {
       const msg = await cliStartLogin(cliKind);
       setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: true, msg } }));
-      await fetchOneUsage(cliKind);
+      await fetchOneUsage(cliKind, false);
       updateState({ providerId: cliKind });
       showToast?.(`${getProvider(cliKind).name} terhubung`);
     } catch (err) {
@@ -247,7 +247,7 @@ export default function ProvidersHub({
     editingApiId === 'custom' || editingApiId === 'ollama' || editingApiId === 'lmstudio';
 
   return (
-    <div className="progress-scroll-area">
+    <div className="ph-scroll-area">
       <div className="inner-panel-card ph-sheet anim-card-scale-in">
         {/* Top editorial header */}
         <div className="ph-header">
@@ -380,7 +380,7 @@ export default function ProvidersHub({
                           type="button"
                           className="ph-pill-btn subtle"
                           disabled={Boolean(busy)}
-                          onClick={() => fetchOneUsage(prov.cliKind)}
+                          onClick={() => fetchOneUsage(prov.cliKind, false)}
                         >
                           <RefreshCw size={12} className={isLoading ? 'spin-icon' : ''} />
                           <span>Usage</span>
@@ -451,7 +451,7 @@ export default function ProvidersHub({
                               type="button"
                               className="ph-pill-btn subtle"
                               disabled={isLoading}
-                              onClick={() => fetchOneUsage(prov.cliKind)}
+                              onClick={() => fetchOneUsage(prov.cliKind, false)}
                             >
                               Segarkan Usage
                             </button>
