@@ -1440,8 +1440,7 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                         let lower = e.to_lowercase();
                         let reset_hint = if let Some(idx) = lower.find("try again at ") {
                             e[idx + 13..]
-                                .split(['.', '
-'])
+                                .split(['., '\n'])
                                 .next()
                                 .unwrap_or("")
                                 .trim()
