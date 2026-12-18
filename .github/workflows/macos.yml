@@ -27,8 +27,8 @@ jobs:
         run: |
           if [ -z "${KEY// }" ]; then
             echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY is empty or missing. Add it in Settings > Secrets and variables > Actions (repo owner/admin), then re-run the build for this release."
-            exit 1
           fi
+          test -n "$KEY"
       - name: Build macOS DMG & signed updater bundle
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

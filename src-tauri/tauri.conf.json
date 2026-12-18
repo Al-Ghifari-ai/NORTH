@@ -42,7 +42,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "UldSK1ZLTnFQN210bFVaaE1PNlREcE03bGRDVWRoMWt5TmlucFpNc2pXSjZ6Y1U5N1FUOXpXYU8=",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1QURCOTNGNkFBMzU0N0UKUldSK1ZLTnFQN210bFVaaE1PNlREcE03bGRDVWRoMWt5TmlucFpNc2pXSjZ6Y1U5N1FUOXpXYU8K",
       "endpoints": [
         "https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json"
       ],
