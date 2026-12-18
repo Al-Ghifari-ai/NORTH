@@ -2077,6 +2077,143 @@ for (const [lc, entries] of Object.entries(EXTRA_UI_DICT)) {
   if (DICT[lc]) Object.assign(DICT[lc], entries);
 }
 
+
+const EXTRA_QUIZ_DICT = {
+  "id": {
+    "quizPraiseGreat": "Luar biasa!",
+    "quizPraiseGood": "Bagus!",
+    "quizPraiseKeepGoing": "Terus semangat!",
+    "quizAnalysisTitle": "Analisis Jawaban",
+    "quizYourAnswer": "Jawabanmu",
+    "quizCorrectAnswer": "Jawaban benar",
+    "quizLockedBadge": "Selesai · Sekali Jawab",
+    "quizStrengthGood": "Pemahamanmu sudah kuat — siap lanjut ke materi hari berikutnya.",
+    "quizStrengthReview": "Tinjau kembali poin yang bertanda merah sebelum lanjut ke sesi berikutnya.",
+    "phConnectedReady": "Terhubung & aktif",
+    "phLocalUsageLabel": "Permintaan di NORTH"
+  },
+  "en": {
+    "quizPraiseGreat": "Brilliant!",
+    "quizPraiseGood": "Nice work!",
+    "quizPraiseKeepGoing": "Keep going!",
+    "quizAnalysisTitle": "Answer Analysis",
+    "quizYourAnswer": "Your answer",
+    "quizCorrectAnswer": "Correct answer",
+    "quizLockedBadge": "Completed · Single Attempt",
+    "quizStrengthGood": "Solid grasp of the material — ready for the next day's lesson.",
+    "quizStrengthReview": "Review the highlighted items above before moving to the next session.",
+    "phConnectedReady": "Connected & active",
+    "phLocalUsageLabel": "NORTH requests"
+  },
+  "ja": {
+    "quizPraiseGreat": "素晴らしい！",
+    "quizPraiseGood": "よくできました！",
+    "quizPraiseKeepGoing": "ファイト！",
+    "quizAnalysisTitle": "回答の分析",
+    "quizYourAnswer": "あなたの回答",
+    "quizCorrectAnswer": "正解",
+    "quizLockedBadge": "完了・1回限り",
+    "quizStrengthGood": "しっかり理解できています。次の日の学習へ進めます。",
+    "quizStrengthReview": "赤印のポイントを復習してから次のセッションへ進みましょう。",
+    "phConnectedReady": "接続済み・利用可能",
+    "phLocalUsageLabel": "NORTHでの利用回数"
+  },
+  "ko": {
+    "quizPraiseGreat": "훌륭해요!",
+    "quizPraiseGood": "잘했어요!",
+    "quizPraiseKeepGoing": "힘내세요!",
+    "quizAnalysisTitle": "답변 분석",
+    "quizYourAnswer": "내 답변",
+    "quizCorrectAnswer": "정답",
+    "quizLockedBadge": "완료 · 1회 한정",
+    "quizStrengthGood": "핵심을 잘 이해했습니다. 다음 날 학습으로 넘어가도 좋아요.",
+    "quizStrengthReview": "틀린 항목을 가볍게 복습한 뒤 다음 단계로 진행해 보세요.",
+    "phConnectedReady": "연결됨 · 활성",
+    "phLocalUsageLabel": "NORTH 요청 수"
+  },
+  "zh": {
+    "quizPraiseGreat": "太棒了！",
+    "quizPraiseGood": "做得好！",
+    "quizPraiseKeepGoing": "继续加油！",
+    "quizAnalysisTitle": "答题分析",
+    "quizYourAnswer": "你的答案",
+    "quizCorrectAnswer": "正确答案",
+    "quizLockedBadge": "已完成 · 仅限一次",
+    "quizStrengthGood": "掌握得很扎实，可以进入下一天的学习了。",
+    "quizStrengthReview": "建议先回顾错题解析，再继续下一节内容。",
+    "phConnectedReady": "已连接并启用",
+    "phLocalUsageLabel": "NORTH 请求次数"
+  },
+  "es": {
+    "quizPraiseGreat": "¡Excelente!",
+    "quizPraiseGood": "¡Bien hecho!",
+    "quizPraiseKeepGoing": "¡Sigue así!",
+    "quizAnalysisTitle": "Análisis de respuestas",
+    "quizYourAnswer": "Tu respuesta",
+    "quizCorrectAnswer": "Respuesta correcta",
+    "quizLockedBadge": "Completado · Intento único",
+    "quizStrengthGood": "Buen dominio del tema — listo para la siguiente lección.",
+    "quizStrengthReview": "Repasa los puntos marcados en rojo antes de continuar.",
+    "phConnectedReady": "Conectado y activo",
+    "phLocalUsageLabel": "Solicitudes en NORTH"
+  },
+  "fr": {
+    "quizPraiseGreat": "Brillant !",
+    "quizPraiseGood": "Bien joué !",
+    "quizPraiseKeepGoing": "Continue !",
+    "quizAnalysisTitle": "Analyse des réponses",
+    "quizYourAnswer": "Votre réponse",
+    "quizCorrectAnswer": "Bonne réponse",
+    "quizLockedBadge": "Terminé · Essai unique",
+    "quizStrengthGood": "Excellente maîtrise — prêt pour la leçon suivante.",
+    "quizStrengthReview": "Révisez les points en rouge avant de passer à la suite.",
+    "phConnectedReady": "Connecté et actif",
+    "phLocalUsageLabel": "Requêtes dans NORTH"
+  },
+  "de": {
+    "quizPraiseGreat": "Stark!",
+    "quizPraiseGood": "Gut gemacht!",
+    "quizPraiseKeepGoing": "Weiter so!",
+    "quizAnalysisTitle": "Antwortanalyse",
+    "quizYourAnswer": "Deine Antwort",
+    "quizCorrectAnswer": "Richtige Antwort",
+    "quizLockedBadge": "Abgeschlossen · Einmalig",
+    "quizStrengthGood": "Starkes Verständnis — bereit für den nächsten Lerntag.",
+    "quizStrengthReview": "Schau dir die markierten Punkte vor der nächsten Einheit kurz an.",
+    "phConnectedReady": "Verbunden & aktiv",
+    "phLocalUsageLabel": "NORTH-Anfragen"
+  },
+  "ar": {
+    "quizPraiseGreat": "ممتاز!",
+    "quizPraiseGood": "أحسنت!",
+    "quizPraiseKeepGoing": "استمر!",
+    "quizAnalysisTitle": "تحليل الإجابات",
+    "quizYourAnswer": "إجابتك",
+    "quizCorrectAnswer": "الإجابة الصحيحة",
+    "quizLockedBadge": "مكتمل · محاولة واحدة",
+    "quizStrengthGood": "فهم قوي للمادة — أنت جاهز لدرس اليوم التالي.",
+    "quizStrengthReview": "راجع النقاط المميزة بالأحمر قبل الانتقال للدرس التالي.",
+    "phConnectedReady": "متصل ونشط",
+    "phLocalUsageLabel": "طلبات NORTH"
+  },
+  "pt": {
+    "quizPraiseGreat": "Excelente!",
+    "quizPraiseGood": "Muito bem!",
+    "quizPraiseKeepGoing": "Continue firme!",
+    "quizAnalysisTitle": "Análise das respostas",
+    "quizYourAnswer": "Sua resposta",
+    "quizCorrectAnswer": "Resposta correta",
+    "quizLockedBadge": "Concluído · Tentativa única",
+    "quizStrengthGood": "Ótimo domínio do conteúdo — pronto para o próximo dia.",
+    "quizStrengthReview": "Revise os itens marcados em vermelho antes de avançar.",
+    "phConnectedReady": "Conectado e ativo",
+    "phLocalUsageLabel": "Solicitações no NORTH"
+  }
+};
+for (const [lc, entries] of Object.entries(EXTRA_QUIZ_DICT)) {
+  if (DICT[lc]) Object.assign(DICT[lc], entries);
+}
+
 export function t(langSetting, key) {
   const code = getLangCode(langSetting);
   return DICT[code]?.[key] || DICT.id[key] || key;

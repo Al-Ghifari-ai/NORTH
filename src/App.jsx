@@ -833,15 +833,22 @@ export default function App() {
       };
 
       const today = todayISO();
-      // Gradual, realistic progress (+3% per meaningful turn, +1 min active study)
+      // Realistic 14-day curriculum pacing:
+      // - Turn 1 (syllabus / roadmap planning): +0% progress until lessons begin
+      // - Active lesson turns: +1% mastery and +2 min study time
+      const isPlanningTurn = nextHistory.length <= 2;
+      const pctGain = isPlanningTurn ? 0 : 1;
+      const minGain = isPlanningTurn ? 0 : 2;
+      const cliKindUsed = activeProvider?.type === 'cli' ? activeProvider.cliKind : null;
+
       updateState((prev) => {
         const ensured = ensureTopicInProgress(prev.progress.topics, convTopic);
         const topics = ensured.map((tItem) =>
           tItem.name.toLowerCase() === convTopic.toLowerCase()
             ? {
                 ...tItem,
-                percent: Math.min(100, tItem.percent + 3),
-                minutes: tItem.minutes + 1,
+                percent: Math.min(100, tItem.percent + pctGain),
+                minutes: tItem.minutes + minGain,
               }
             : tItem
         );
@@ -849,8 +856,20 @@ export default function App() {
           ? prev.progress.activeDays
           : [...prev.progress.activeDays.slice(-29), today];
 
+        const nextCliUsage = cliKindUsed
+          ? {
+              ...(prev.cliUsageCounts || {}),
+              [cliKindUsed]: (prev.cliUsageCounts?.[cliKindUsed] || 0) + 1,
+            }
+          : prev.cliUsageCounts;
+        const nextCliConnected = cliKindUsed
+          ? { ...(prev.cliConnectedMap || {}), [cliKindUsed]: true }
+          : prev.cliConnectedMap;
+
         return {
           ...prev,
+          cliUsageCounts: nextCliUsage,
+          cliConnectedMap: nextCliConnected,
           conversations: prev.conversations.map((c) =>
             c.id === convId
               ? { ...c, messages: [...nextHistory, aiMsg], updatedAt: Date.now() }
@@ -858,7 +877,7 @@ export default function App() {
           ),
           progress: {
             ...prev.progress,
-            studyMinutes: prev.progress.studyMinutes + 1,
+            studyMinutes: prev.progress.studyMinutes + minGain,
             activeDays: days,
             topics,
           },
@@ -871,11 +890,18 @@ export default function App() {
     }
   }
 
-  function handleQuizComplete({ topic, correct, total }) {
+  function handleQuizComplete({ topic, correct, total, answers = [], convId, msgId }) {
     const today = todayISO();
     const scoreRatio = total ? correct / total : 0;
-    // Realistic gradual mastery gain: +3% to +8% per quiz depending on score
-    const gain = Math.max(2, Math.round(scoreRatio * 8));
+    // Realistic 14-day mastery gain: +2% to +5% per completed quiz
+    const gain = Math.max(2, Math.min(5, Math.round(scoreRatio * 5)));
+    const lockedResult = {
+      score: correct,
+      total,
+      answers,
+      finished: true,
+      completedAt: Date.now(),
+    };
 
     updateState((prev) => {
       const nextCorrect = prev.progress.quizCorrect + correct;
@@ -890,7 +916,7 @@ export default function App() {
           return {
             ...tItem,
             percent: Math.min(100, tItem.percent + gain),
-            minutes: tItem.minutes + 2,
+            minutes: tItem.minutes + 3,
             quizAccuracy: newAcc,
             quizCount: prevCount + 1,
           };
@@ -901,11 +927,27 @@ export default function App() {
         ? prev.progress.activeDays
         : [...prev.progress.activeDays.slice(-29), today];
 
+      const nextConversations = convId
+        ? prev.conversations.map((c) => {
+            if (c.id !== convId) return c;
+            if (msgId) {
+              return {
+                ...c,
+                messages: (c.messages || []).map((m) =>
+                  m.id === msgId ? { ...m, quizResult: lockedResult } : m
+                ),
+              };
+            }
+            return { ...c, quizResult: lockedResult };
+          })
+        : prev.conversations;
+
       return {
         ...prev,
+        conversations: nextConversations,
         progress: {
           ...prev.progress,
-          studyMinutes: prev.progress.studyMinutes + 2,
+          studyMinutes: prev.progress.studyMinutes + 3,
           activeDays: days,
           quizCorrect: nextCorrect,
           quizTotal: nextTotal,
@@ -1132,11 +1174,20 @@ export default function App() {
           draggable="false"
         />
 
-        {/* Layer 2: Native 8K (7680x4320) transparent WELCOME TO THE / NORTH typography — pixel-locked & animated */}
+        {/* Layer 2: Native 8K (7680x4320) transparent WELCOME TO THE / NORTH typography — behind foreground clouds */}
         <img
           src="/north_typography_8k.png"
           alt="Welcome to the NORTH"
           className="welcome-hero-typo-8k"
+          decoding="sync"
+          draggable="false"
+        />
+
+        {/* Layer 3: Native 8K (7680x4320) foreground clouds occlusion layer — keeps NORTH cleanly behind the clouds */}
+        <img
+          src="/north_clouds_front_8k.png"
+          alt=""
+          className="welcome-hero-clouds-8k"
           decoding="sync"
           draggable="false"
         />
@@ -1191,7 +1242,7 @@ export default function App() {
           >
             <Globe size={15} />
             <span>
-              {(LANGUAGES.find((l) => l.code === getLangCode(lang)) || LANGUAGES[0]).label.split(' ')[0]}
+              {(LANGUAGES.find((l) => l.code === getLangCode(lang)) || LANGUAGES[0]).label.replace(/^Bahasa\s+/i, '')}
             </span>
             <ChevronDown size={14} className={welcomeLangOpen ? 'rot-180' : ''} />
           </button>
@@ -1844,7 +1895,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.9.1</span>
+                  <span className="settings-pill-badge">v0.6.2.10</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -2366,7 +2417,10 @@ export default function App() {
                           <QuizCard
                             quiz={msg.quiz}
                             lang={lang}
-                            onComplete={handleQuizComplete}
+                            savedResult={msg.quizResult || null}
+                            onComplete={(res) =>
+                              handleQuizComplete({ ...res, convId: activeConv.id, msgId: msg.id })
+                            }
                           />
                         </div>
                       )}
@@ -2388,7 +2442,10 @@ export default function App() {
                   <QuizCard
                     quiz={activeConv.quiz}
                     lang={lang}
-                    onComplete={handleQuizComplete}
+                    savedResult={activeConv.quizResult || null}
+                    onComplete={(res) =>
+                      handleQuizComplete({ ...res, convId: activeConv.id })
+                    }
                   />
                 )}
 

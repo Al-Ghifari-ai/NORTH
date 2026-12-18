@@ -1,22 +1,23 @@
-# NORTH v0.6.2.9.1
+# NORTH v0.6.2.10
 
-Native 8K separated Welcome Hero, Welcome language selector, crystal-clear Dark Mode Liquid Glass, full 10-language localization, Antigravity OAuth code paste, and Codex CLI chat/test fixes for **NORTH — Personal AI Learning Platform** (Windows x64 & macOS Apple Silicon).
+True 3-layer 8K Welcome cloud occlusion, 14-day structured learning syllabus, locked one-attempt quizzes with praise & full answer analysis, Antigravity connected status & CLI usage tracking, Codex CLI fix, and playful animations for **NORTH — Personal AI Learning Platform** (Windows x64 & macOS Apple Silicon).
 
-## ✨ What's New in v0.6.2.9.1
+## ✨ What's New in v0.6.2.10
 
-- **Native 8K Separated Welcome Screen (`7680×4320`) + Language Picker**: Replaced the flattened welcome image with untouched byte-for-byte 8K background (`north_background_only_8k.png`) and transparent 8K typography overlay (`north_typography_8k.png`) with smooth rise-in and luminous glow animation, plus a bottom-right Liquid Glass language switcher right on the Welcome screen.
-- **Fixed Codex CLI Chat & Connection Test**: Added resilient `codex exec` fallbacks (running in temp working directory, auto-falling back to configured default model and non-ephemeral mode) and real tail error extraction so Codex works cleanly for both **Test Connection** and live chat.
-- **Antigravity Browser OAuth Code Input + Custom Liquid Glass Model Picker**: Added an inline verification code paste box (`cli_submit_login_code`) when connecting CLI packages that display a browser code, replaced native OS `<select>` dropdowns with a custom animated Liquid Glass model selector, and expanded Antigravity model variants (`low` / `medium` / `high`).
-- **Full 10-Language Localization**: Translated **AI Providers & Usage**, **Learning Compass**, explorer ranks, and background controls across all 10 supported languages (Indonesian, English, Japanese, Korean, Chinese, Spanish, French, German, Arabic, Portuguese) with zero mixed-language labels.
-- **Crystal-Clear Obsidian Liquid Glass in Dark Mode**: Removed the muddy dark-slate haze on Dark Mode cards and background overlay so Dark Mode matches Light Mode's crisp, luminous Liquid Glass clarity.
-- **Updated Documentation**: Refreshed `README.md` for `v0.6.2.9.1`.
+- **3-Layer 8K Welcome Cloud Occlusion (`7680×4320`)**: Added a native 8K foreground cloud layer (`north_clouds_front_8k.png`) above `north_typography_8k.png` while keeping both original 8K assets byte-for-byte untouched, so **NORTH** smoothly rises from behind the clouds just like the reference artwork, paired with a cleaner Welcome language switcher.
+- **14-Day Structured Curriculum & 3-Stage Teaching Flow**: Starting a new topic now builds a complete **14-day (2-week) daily syllabus** matched to your daily study target (e.g., 30 min/day) with bullet points + concise details before diving into lessons; lessons teach thoroughly with detailed real-world examples first and **offer** a quiz instead of auto-triggering one, with strict language locking across all 10 supported languages.
+- **Locked One-Attempt Quizzes + Praise & Answer Analysis**: Completed quizzes are permanently locked (no infinite retries), display an encouraging localized praise badge (`Luar biasa!`, `Bagus!`, `Terus semangat!`), and show a full per-question **Answer Analysis** with your choice, correct answer, and explanation.
+- **Realistic 14-Day Progress Pacing**: Progress no longer jumps prematurely on initial syllabus planning (`+0%` on roadmap setup, `+1%` per lesson turn, and `+2%`–`+5%` per completed quiz).
+- **Antigravity Connected Checkmark, Live CLI Usage & Codex CLI Fix**: Passing **Test Connection** or logging in immediately lights up and persists the green connected checkmark, displays live CLI session/usage counts, localizes status banners across all 10 languages, and fixes `codex exec` on Windows so Codex chats and tests cleanly.
+- **Playful Springy Micro-Animations**: Upgraded hover/click spring physics on Welcome CTA, Language Picker, Sidebar icons, Quiz options, and Quiz completion praise.
+- **Updated Documentation**: Refreshed `README.md` for `v0.6.2.10`.
 
 ## 📥 Downloads
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (x64)** | `NORTH-0.6.2.9.1-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.9.1-macos-apple-silicon.dmg` | DMG installer |
+| **Windows 10/11 (x64)** | `NORTH-0.6.2.10-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.10-macos-apple-silicon.dmg` | DMG installer |
 
 > **macOS Note:** CI builds are currently unsigned. If macOS Gatekeeper blocks the first launch, run:
 > ```bash
@@ -25,4 +26,4 @@ Native 8K separated Welcome Hero, Welcome language selector, crystal-clear Dark 
 > or open it via **System Settings → Privacy & Security → Open Anyway**.
 
 ## 🔄 Auto-Update
-Existing **NORTH v0.6.2.8 / v0.6.2.9** users will automatically receive an in-app update notification once this release is published.
+Existing **NORTH v0.6.2.8 / v0.6.2.9 / v0.6.2.9.1** users will automatically receive an in-app update notification once this release is published.

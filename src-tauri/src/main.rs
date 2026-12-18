@@ -194,7 +194,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 1: GitHub REST API /releases/latest
     if let Ok(res) = client
         .get(GITHUB_RELEASES_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.10")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -210,7 +210,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 2: GitHub REST API /releases?per_page=10 (handles prereleases or untagged latest)
     if let Ok(res) = client
         .get(GITHUB_RELEASES_LIST_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.10")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -228,7 +228,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 3: Web redirect fallback (no GitHub API rate-limit!)
     let web_res = client
         .get(GITHUB_RELEASES_WEB_LATEST)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.10")
         .send()
         .await
         .map_err(|e| format!("Tidak dapat menghubungi GitHub (periksa koneksi internet): {e}"))?;
@@ -301,7 +301,7 @@ async fn download_and_install_update(
 
     let res = client
         .get(&download_url)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.10")
         .send()
         .await
         .map_err(|e| format!("Gagal mengunduh pembaruan: {e}"))?;
@@ -659,9 +659,33 @@ fn has_local_cli_credentials(kind: &str) -> bool {
     let Some(h) = user_home_dir() else { return false; };
     match kind {
         "antigravity" => {
-            has_nonempty_file(h.join(".gemini").join("oauth_creds.json"))
+            let mut found = has_nonempty_file(h.join(".gemini").join("oauth_creds.json"))
+                || has_nonempty_file(h.join(".gemini").join("google_accounts.json"))
                 || has_nonempty_file(h.join(".gemini").join("antigravity-cli").join("auth.json"))
                 || has_nonempty_file(h.join(".gemini").join("antigravity-cli").join("credentials.json"))
+                || has_nonempty_file(h.join(".antigravity").join("auth.json"))
+                || has_nonempty_file(h.join(".antigravity").join("credentials.json"))
+                || has_nonempty_file(h.join(".config").join("antigravity").join("auth.json"))
+                || has_nonempty_file(h.join(".config").join("antigravity").join("credentials.json"));
+            #[cfg(target_os = "windows")]
+            if !found {
+                for env_k in ["APPDATA", "LOCALAPPDATA"] {
+                    if let Ok(base_dir) = std::env::var(env_k) {
+                        for sub in ["antigravity", "antigravity-cli", "gemini-cli"] {
+                            let d = PathBuf::from(&base_dir).join(sub);
+                            if has_nonempty_file(d.join("auth.json"))
+                                || has_nonempty_file(d.join("credentials.json"))
+                                || has_nonempty_file(d.join("oauth_creds.json"))
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    if found { break; }
+                }
+            }
+            found
         }
         "codex" => has_nonempty_file(h.join(".codex").join("auth.json")),
         "claudecode" => {
@@ -1306,7 +1330,7 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                     Some(chosen_model.clone())
                 };
 
-                let run_codex_once = |model_arg: Option<&str>, use_ephemeral: bool| -> Result<String, String> {
+                let run_codex_once = |model_arg: Option<&str>, use_sandbox: bool| -> Result<String, String> {
                     let tmp_file = std::env::temp_dir().join(format!(
                         "north-codex-reply-{}.txt",
                         std::time::SystemTime::now()
@@ -1314,13 +1338,11 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                             .map(|d| d.as_nanos())
                             .unwrap_or(0)
                     ));
-                    let mut args: Vec<String> = vec!["exec".to_string()];
-                    if use_ephemeral {
-                        args.push("--ephemeral".to_string());
+                    let mut args: Vec<String> = vec!["exec".to_string(), "--skip-git-repo-check".to_string()];
+                    if use_sandbox {
+                        args.push("-s".to_string());
+                        args.push("read-only".to_string());
                     }
-                    args.push("--skip-git-repo-check".to_string());
-                    args.push("-s".to_string());
-                    args.push("read-only".to_string());
                     args.push("-o".to_string());
                     args.push(tmp_file.to_string_lossy().to_string());
                     if let Some(m) = model_arg {
@@ -1332,7 +1354,6 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                     args.push("-".to_string());
 
                     let mut cmd = build_silent_command_opts(&bin, &args, true, true);
-                    // Run in temp dir so Codex never gets confused by read-only app install dir
                     cmd.current_dir(std::env::temp_dir());
 
                     let mut child = cmd
@@ -1341,6 +1362,8 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
 
                     if let Some(mut stdin) = child.stdin.take() {
                         let _ = stdin.write_all(prompt.as_bytes());
+                        let _ = stdin.flush();
+                        drop(stdin);
                     }
 
                     let out = child
@@ -1391,12 +1414,13 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                     })
                 };
 
-                let mut res = run_codex_once(requested_model.as_deref(), true);
+                // First try without `-s read-only` (avoids Windows sandbox failures on Codex v0.172+)
+                let mut res = run_codex_once(requested_model.as_deref(), false);
                 if res.is_err() && requested_model.is_some() {
-                    res = run_codex_once(None, true);
+                    res = run_codex_once(None, false);
                 }
                 if res.is_err() {
-                    res = run_codex_once(None, false);
+                    res = run_codex_once(None, true);
                 }
 
                 let reply = res.map_err(|e| format!("Codex CLI: {e}"))?;

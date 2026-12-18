@@ -227,8 +227,12 @@ export default function ProvidersHub({
     try {
       const msg = await cliStartLogin(cliKind);
       setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: true, msg } }));
+      updateState((prev) => ({
+        ...prev,
+        providerId: cliKind,
+        cliConnectedMap: { ...(prev.cliConnectedMap || {}), [cliKind]: true },
+      }));
       await fetchOneUsage(cliKind, false);
-      updateState({ providerId: cliKind });
       showToast?.(`${getProvider(cliKind).name} terhubung`);
     } catch (err) {
       const msg = typeof err === 'string' ? err : err?.message || 'Login gagal';
@@ -250,12 +254,30 @@ export default function ProvidersHub({
         modelOverride: state.selectedModels?.[cliKind] || '',
       });
       applyResolvedModels(cliKind, res.model, res.models);
+      setUsageMap((prev) => ({
+        ...prev,
+        [cliKind]: {
+          ...(prev[cliKind] || {}),
+          cliKind,
+          installed: true,
+          loggedIn: true,
+          headline: prev[cliKind]?.headline && prev[cliKind]?.loggedIn
+            ? prev[cliKind].headline
+            : `${t(lang, 'phConnectedReady')} · ${res.model}`,
+          models: res.models?.length ? res.models : prev[cliKind]?.models || [],
+        },
+      }));
       setRowStatus((prev) => ({
         ...prev,
-        [cliKind]: { ok: true, msg: `Terhubung & aktif · ${res.model}` },
+        [cliKind]: { ok: true, msg: `${t(lang, 'phConnectedReady')} · ${res.model}` },
       }));
-      updateState({ providerId: cliKind });
-      showToast?.(`${getProvider(cliKind).name} siap dipakai`);
+      updateState((prev) => ({
+        ...prev,
+        providerId: cliKind,
+        cliConnectedMap: { ...(prev.cliConnectedMap || {}), [cliKind]: true },
+      }));
+      fetchOneUsage(cliKind, false);
+      showToast?.(`${getProvider(cliKind).name} · ${t(lang, 'phConnectedReady')}`);
     } catch (err) {
       const msg = typeof err === 'string' ? err : err?.message || 'Uji koneksi gagal';
       setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: false, msg } }));
@@ -377,7 +399,7 @@ export default function ProvidersHub({
               const isLoading = Boolean(loadingMap[prov.cliKind]);
               const isActive = state.providerId === prov.id;
               const isExpanded = expandedCli === prov.id;
-              const isConnected = Boolean(info?.loggedIn);
+              const isConnected = Boolean(info?.loggedIn || state.cliConnectedMap?.[prov.cliKind]);
               const isInstalled = Boolean(info?.installed);
               const pct = info?.percentUsed;
               const models =
@@ -424,7 +446,7 @@ export default function ProvidersHub({
                             ? t(lang, 'phInstallHint')
                             : !isConnected
                               ? t(lang, 'phClickConnectHint')
-                              : info?.detail || ''}
+                              : `${info?.detail || t(lang, 'phConnectedReady')} · ${t(lang, 'phLocalUsageLabel')}: ${state.cliUsageCounts?.[prov.cliKind] || 0}`}
                         </div>
                       )}
 
