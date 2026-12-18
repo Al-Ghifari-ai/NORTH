@@ -50,12 +50,15 @@ STRICT LANGUAGE RULE:
    - DO NOT automatically emit <north_quiz> yet! Instead, after explaining with examples, explicitly **offer** a short quiz to test their understanding (e.g. ask if they want to take a quick quiz now or explore another example first).
 
 3. STAGE 3 — INTERACTIVE QUIZ (ONLY when the learner explicitly agrees to or requests a quiz):
-   - Output a brief 1-sentence intro in ${langName}, then append a valid 1-line JSON quiz inside <north_quiz> tags (3 multiple-choice questions testing the lesson just studied, written in ${langName}):
+   - Output a brief 1-sentence intro in ${langName}, then append a valid 1-line JSON quiz inside <north_quiz> tags (at least 10 multiple-choice questions testing the lesson just studied, written in ${langName}):
      <north_quiz>{"title":"...","topic":"...","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"1 short sentence in ${langName}"}]}</north_quiz>
+
+TOPIC TAGGING (FOR PROGRESS TRACKING):
+- Whenever the learner is studying a specific subject or skill (not casual small talk), prepend <north_topic>Short Topic Name</north_topic> on the VERY FIRST LINE of your reply using a clean 1-4 word subject name in ${langName} (e.g. Bahasa Inggris, Psikologi, Matematika, Pemrograman Python; match their exact profile topic name if it belongs to: ${topics}).
 
 OFF-TOPIC / CASUAL CHAT AUTO-DETECTION:
 - If the learner's latest message is casual small talk, venting ("curhat"), daily life banter, jokes, or clearly unrelated to their learning topics (${topics}) or academic/skill study:
-  * Prepend the exact tag <north_offtopic/> on the VERY FIRST LINE of your reply.
+  * Prepend the exact tag <north_offtopic/> on the VERY FIRST LINE of your reply (do NOT include <north_topic>).
   * Still reply warmly, empathetically, and naturally in ${langName} (never scold or sound rigid).
   * Do NOT advance any lesson or syllabus while off-topic.
 
@@ -69,12 +72,13 @@ Learner profile:
 - Effort level: ${effortRules[effort] || effortRules.medium}`;
 }
 
-export function buildQuizSystemPrompt(topic, count = 3, uiLang = 'id') {
+export function buildQuizSystemPrompt(topic, count = 10, uiLang = 'id', difficulty = 'Sedang') {
+  const safeCount = Math.max(10, Math.min(30, Number(count) || 10));
   const langObj = LANGUAGES.find((l) => l.code === getLangCode(uiLang));
   const langName = langObj ? langObj.label : 'Bahasa Indonesia';
 
-  return `Return ONLY compact valid JSON (no markdown, no explanation outside JSON) for a ${count}-question multiple-choice quiz about "${topic}" written strictly in ${langName}:
-{"title":"${topic}","topic":"${topic}","questions":[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence in ${langName}"}]}`;
+  return `Return ONLY compact valid JSON (no markdown fences, no text outside JSON) for an EXACTLY ${safeCount}-question multiple-choice quiz about "${topic}" (difficulty: ${difficulty}) written strictly in ${langName}. Every question must have 4 distinct options and a concise 1-sentence explanation in ${langName}:
+{"title":"${topic}","topic":"${topic}","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"1 short sentence in ${langName}"}]}`;
 }
 
 export function stripReasoningAndSlop(rawText) {
@@ -186,6 +190,45 @@ export function extractInlineQuiz(rawText, fallbackTopic = 'Latihan') {
   return { body: text, quiz };
 }
 
+export function extractTopicTag(rawText, userText = '', profileTopics = [], fallbackTopic = '') {
+  const raw = String(rawText || '');
+  const tagRe = /<north_topic>([^<]{1,60})<\/north_topic>\s*/i;
+  const m = raw.match(tagRe);
+  const cleaned = raw.replace(/<north_topic>[^<]*<\/north_topic>\s*/gi, '').trim();
+  if (m && m[1].trim()) {
+    const tagged = m[1].trim();
+    const matchProfile = (profileTopics || []).find(
+      (p) => String(p || '').trim().toLowerCase() === tagged.toLowerCase()
+    );
+    return { text: cleaned, topic: matchProfile || tagged };
+  }
+
+  // Fallback: detect explicit study intent or profile topic mention in user's message
+  const u = String(userText || '').trim();
+  const uLow = u.toLowerCase();
+  for (const p of profileTopics || []) {
+    const pClean = String(p || '').trim();
+    if (pClean.length >= 2 && uLow.includes(pClean.toLowerCase())) {
+      return { text: cleaned, topic: pClean };
+    }
+  }
+  const learnMatch = u.match(
+    /(?:mau|ingin|pengen|mulai|tolong|ajar(?:kan|in)?|want to|help me)?\s*(?:belajar|pelajari|mempelajari|learn|study)\s+(?:tentang\s+|materi\s+|dasar\s+|about\s+)?([a-zA-Z0-9\u00C0-\u024F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF\s&+#.-]{2,36})/i
+  );
+  if (learnMatch && learnMatch[1]) {
+    const candidate = learnMatch[1]
+      .replace(/\b(dong|ya|yuk|nih|sih|dari nol|untuk pemula|secara mendalam|please|from scratch)\b.*$/i, '')
+      .replace(/[?!.,:;]+$/, '')
+      .trim();
+    if (candidate.length >= 2 && candidate.length <= 36) {
+      const titleCased = candidate.replace(/\b\w/g, (ch) => ch.toUpperCase());
+      return { text: cleaned, topic: titleCased };
+    }
+  }
+
+  return { text: cleaned, topic: fallbackTopic || '' };
+}
+
 export function extractOffTopic(rawText, userText = '', activeTopic = '') {
   const raw = String(rawText || '');
   const hasTag = /<north_offtopic\s*\/?>/i.test(raw);
@@ -216,7 +259,7 @@ export function buildOnboardingAnalysisPrompt(profile = {}, uiLang = 'id') {
   const topics =
     Array.isArray(profile.topics) && profile.topics.length
       ? profile.topics.join(', ')
-      : 'Artificial Intelligence';
+      : 'Topik pilihan pengguna';
 
   return `Analyze the learner's ACTUAL onboarding questionnaire answers below and respond strictly in ${langName} (language code: ${langCode}).
 IMPORTANT: You MUST reference their exact answers below — never invent or contradict any answer!

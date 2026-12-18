@@ -40,6 +40,8 @@ import {
   Image as ImageIcon,
   FileText,
   FolderOpen,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
@@ -49,6 +51,7 @@ import {
   extractNextStep,
   extractInlineQuiz,
   extractOffTopic,
+  extractTopicTag,
   buildOnboardingAnalysisPrompt,
 } from './prompts.js';
 import { LANGUAGES, getLangCode, t, getOnboardingSteps, getOffTopicReminders, translateProfileValue } from './i18n.js';
@@ -273,6 +276,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isMakingQuiz, setIsMakingQuiz] = useState(false);
+  const [quizSetupOpen, setQuizSetupOpen] = useState(false);
+  const [quizSetupTopic, setQuizSetupTopic] = useState('');
+  const [quizSetupCount, setQuizSetupCount] = useState(10);
+  const [quizSetupDiff, setQuizSetupDiff] = useState('Sedang');
   const [chatError, setChatError] = useState('');
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
@@ -291,7 +298,7 @@ export default function App() {
   const avatarFileInputRef = useRef(null);
   const bgFileInputRef = useRef(null);
   const [selectedTopicName, setSelectedTopicName] = useState(
-    () => loadState().progress.topics[0]?.name || 'Artificial Intelligence'
+    () => loadState().progress.topics[0]?.name || ''
   );
   const [settingsTab, setSettingsTab] = useState('umum');
   const [toastMsg, setToastMsg] = useState('');
@@ -404,7 +411,7 @@ export default function App() {
         }
       } else if (k === 'q' && e.shiftKey) {
         e.preventDefault();
-        if (state.screen === 'app') handleStartQuiz();
+        if (state.screen === 'app') openQuizSetupModal();
       } else if (k === '1' && state.screen === 'app') {
         e.preventDefault();
         setState((p) => ({ ...p, activeTab: 'chat' }));
@@ -456,7 +463,17 @@ export default function App() {
 
   const selectedTopicObj =
     state.progress.topics.find((tItem) => tItem.name === selectedTopicName) ||
-    state.progress.topics[0];
+    state.progress.topics[0] ||
+    null;
+
+  useEffect(() => {
+    const list = state.progress.topics || [];
+    if (list.length === 0) {
+      if (selectedTopicName) setSelectedTopicName('');
+    } else if (!list.some((tItem) => tItem.name === selectedTopicName)) {
+      setSelectedTopicName(list[0].name);
+    }
+  }, [state.progress.topics, selectedTopicName]);
 
   function updateState(patch) {
     setState((prev) => (typeof patch === 'function' ? patch(prev) : { ...prev, ...patch }));
@@ -643,7 +660,7 @@ export default function App() {
 
   function handleNewChat(initialTopic = null) {
     const id = `conv-${Date.now()}`;
-    const chosenTopic = initialTopic || state.profile.topics[0] || 'Artificial Intelligence';
+    const chosenTopic = initialTopic || state.profile.topics[0] || '';
     const newConv = {
       id,
       title: initialTopic ? `Belajar ${initialTopic}` : t(lang, 'newChat'),
@@ -736,9 +753,9 @@ export default function App() {
     return raw;
   }
 
-  async function runAutoPromptInNewConv({ topicName, title, userPromptText, systemPromptOverride = null, hideUserBubble = false }) {
+  async function runAutoPromptInNewConv({ topicName, title, userPromptText, systemPromptOverride = null, hideUserBubble = false, syncProfileTopics = false }) {
     const convId = `conv-${Date.now()}`;
-    const chosenTopic = topicName || state.profile.topics[0] || 'Artificial Intelligence';
+    const chosenTopic = topicName || state.profile.topics[0] || '';
     const userMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -757,11 +774,21 @@ export default function App() {
     };
 
     updateState((prev) => {
-      let topics = prev.progress.topics;
+      let topics = prev.progress.topics || [];
+      if (syncProfileTopics) {
+        const chosenSet = new Set((prev.profile.topics || []).map((x) => String(x || '').trim().toLowerCase()));
+        topics = topics.filter(
+          (tItem) =>
+            chosenSet.has(String(tItem.name || '').trim().toLowerCase()) ||
+            (tItem.percent > 0 && String(tItem.name || '').trim().toLowerCase() !== 'artificial intelligence')
+        );
+      }
       for (const tp of prev.profile.topics || []) {
         topics = ensureTopicInProgress(topics, tp);
       }
-      topics = ensureTopicInProgress(topics, chosenTopic);
+      if (chosenTopic) {
+        topics = ensureTopicInProgress(topics, chosenTopic);
+      }
       return {
         ...prev,
         hasOnboarded: true,
@@ -772,7 +799,9 @@ export default function App() {
         progress: { ...prev.progress, topics },
       };
     });
+    if (chosenTopic) setSelectedTopicName(chosenTopic);
 
+    const reqId = ++activeReqIdRef.current;
     setChatError('');
     setIsSending(true);
     try {
@@ -788,7 +817,9 @@ export default function App() {
           buildTutorSystemPrompt(state.profile, state.tutorMode, state.reasoningEffort, lang),
         messages: [{ role: 'user', content: userPromptText }],
       });
-      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(rawReply, chosenTopic);
+      if (activeReqIdRef.current !== reqId) return;
+      const { text: replyNoTopicTag } = extractTopicTag(rawReply, userPromptText, state.profile.topics, chosenTopic);
+      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyNoTopicTag, chosenTopic);
       const { body, nextStep } = extractNextStep(bodyNoQuiz);
       const aiMsg = {
         id: `a-${Date.now()}`,
@@ -825,7 +856,11 @@ export default function App() {
   }
 
   function handleOpenTopicAutoStart(topicName) {
-    const clean = topicName || 'Artificial Intelligence';
+    const clean = topicName || state.profile.topics[0] || '';
+    if (!clean) {
+      handleNewChat();
+      return;
+    }
     const norm = clean.toLowerCase();
     // Resume existing conversation for this topic instead of starting over!
     const existing = (state.conversations || []).find(
@@ -933,13 +968,14 @@ export default function App() {
   }
 
   function handleFinishOnboardingAndAnalyze() {
-    const primaryTopic = (state.profile.topics || [])[0] || 'Artificial Intelligence';
+    const primaryTopic = (state.profile.topics || [])[0] || '';
     const analysisPrompt = buildOnboardingAnalysisPrompt(state.profile, lang);
     runAutoPromptInNewConv({
       topicName: primaryTopic,
-      title: primaryTopic,
+      title: primaryTopic || t(lang, 'newChat'),
       userPromptText: analysisPrompt,
       hideUserBubble: true,
+      syncProfileTopics: true,
     });
   }
 
@@ -951,7 +987,7 @@ export default function App() {
         const fresh = {
           id: `conv-${Date.now()}`,
           title: t(lang, 'newChat'),
-          topic: prev.profile.topics[0] || 'Artificial Intelligence',
+          topic: prev.profile.topics[0] || '',
           updatedAt: Date.now(),
           messages: [],
         };
@@ -966,36 +1002,75 @@ export default function App() {
     });
   }
 
-  async function handleStartQuiz(explicitTopic = null) {
-    quizStartTimeRef.current = Date.now();
-    const topic =
-      explicitTopic ||
+  function openQuizSetupModal(explicitTopic = null) {
+    const defaultTopic =
+      (typeof explicitTopic === 'string' && explicitTopic.trim()) ||
       activeConv?.topic ||
       state.profile.topics[0] ||
-      'Artificial Intelligence';
+      '';
+    setQuizSetupTopic(defaultTopic);
+    setQuizSetupCount((c) => Math.max(10, Number(c) || 10));
+    setQuizSetupOpen(true);
+  }
 
-    const quizConvId = `quiz-${Date.now()}`;
-    const userPrompt = `Buatkan kuis tentang ${topic.toLowerCase()}.`;
+  async function handleStartQuiz(explicitTopic = null, questionCount = 10, difficulty = 'Sedang') {
+    quizStartTimeRef.current = Date.now();
+    const safeCount = Math.max(10, Math.min(30, Number(questionCount) || 10));
+    const topic =
+      (typeof explicitTopic === 'string' && explicitTopic.trim()) ||
+      activeConv?.topic ||
+      state.profile.topics[0] ||
+      'Materi Belajar';
 
-    const pendingConv = {
-      id: quizConvId,
-      title: `Kuis ${topic}`,
-      topic,
-      isQuiz: true,
-      updatedAt: Date.now(),
-      messages: [
-        { id: `u-${Date.now()}`, role: 'user', content: userPrompt, timestamp: Date.now() },
-      ],
-      quiz: null,
+    // STAY in the currently active conversation (never hijack to a brand-new chat!)
+    const targetConvId = activeConv?.id || state.conversations[0]?.id || `conv-${Date.now()}`;
+    const userPrompt = `Buatkan kuis ${safeCount} soal (${difficulty}) tentang ${topic}.`;
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: userPrompt,
+      timestamp: Date.now(),
     };
 
-    updateState((prev) => ({
-      ...prev,
-      screen: 'app',
-      activeTab: 'chat',
-      conversations: [pendingConv, ...prev.conversations],
-      activeConversationId: quizConvId,
-    }));
+    const recentContext = (activeConv?.messages || [])
+      .slice(-8)
+      .filter((m) => m.content)
+      .map((m) => ({ role: m.role, content: String(m.content).slice(0, 1200) }));
+
+    setQuizSetupOpen(false);
+    updateState((prev) => {
+      const exists = prev.conversations.some((c) => c.id === targetConvId);
+      const nextConvs = exists
+        ? prev.conversations.map((c) =>
+            c.id === targetConvId
+              ? {
+                  ...c,
+                  topic: c.topic || topic,
+                  messages: [...(c.messages || []), userMsg],
+                  updatedAt: Date.now(),
+                }
+              : c
+          )
+        : [
+            {
+              id: targetConvId,
+              title: topic,
+              topic,
+              isQuiz: false,
+              quiz: null,
+              messages: [userMsg],
+              updatedAt: Date.now(),
+            },
+            ...prev.conversations,
+          ];
+      return {
+        ...prev,
+        screen: 'app',
+        activeTab: 'chat',
+        activeConversationId: targetConvId,
+        conversations: nextConvs,
+      };
+    });
 
     setIsMakingQuiz(true);
     setChatError('');
@@ -1003,48 +1078,58 @@ export default function App() {
     let quizData = null;
     if (activeApiKey || !activeProvider.needsKey) {
       try {
-        // Fast low-effort compact quiz call (25s timeout, low token ceiling)
         const raw = await callAI({
           providerId: state.providerId,
           apiKey: activeApiKey,
           customConfig: state.customConfig,
           modelOverride: activeModel,
           onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
-          effort: 'low',
-          maxTokens: 700,
-          timeoutMs: 25000,
-          systemPrompt: buildQuizSystemPrompt(topic, 3, lang),
-          messages: [{ role: 'user', content: userPrompt }],
-          temperature: 0.3,
+          effort: 'medium',
+          maxTokens: Math.max(2400, safeCount * 220),
+          timeoutMs: 65000,
+          systemPrompt: buildQuizSystemPrompt(topic, safeCount, lang, difficulty),
+          messages: [
+            ...recentContext,
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.35,
         });
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
           if (Array.isArray(parsed.questions) && parsed.questions.length > 0) {
-            quizData = parsed;
+            quizData = {
+              title: parsed.title || `Kuis ${topic}`,
+              topic: parsed.topic || topic,
+              questions: parsed.questions,
+            };
           }
         }
-      } catch {
-        // Instant graceful fallback
+      } catch (err) {
+        setChatError(formatRuntimeAiError(err));
       }
     }
 
-    if (!quizData) {
-      quizData = topic.toLowerCase().includes('foto')
-        ? FALLBACK_QUIZZES.Fotosintesis
-        : {
-            ...FALLBACK_QUIZZES.default,
-            title: `Kuis ${topic}`,
-            topic,
-          };
+    if (quizData) {
+      const quizAiMsg = {
+        id: `a-quiz-${Date.now()}`,
+        role: 'assistant',
+        content: `Kuis **${quizData.title}** (${quizData.questions.length} ${t(lang, 'quizQuestionsUnit')}) sudah siap. Jawab satu per satu untuk melihat analisis lengkapnya.`,
+        quiz: quizData,
+        modelLabel: `${activeModel} · ${state.reasoningEffort}`,
+        timestamp: Date.now(),
+      };
+      updateState((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === targetConvId
+            ? { ...c, messages: [...(c.messages || []), quizAiMsg], updatedAt: Date.now() }
+            : c
+        ),
+      }));
+    } else if (!chatError) {
+      setChatError('Gagal membuat soal kuis dari AI. Coba klik Buat Kuis lagi atau periksa koneksi penyedia AI.');
     }
-
-    updateState((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === quizConvId ? { ...c, quiz: quizData } : c
-      ),
-    }));
     setIsMakingQuiz(false);
   }
 
@@ -1060,7 +1145,7 @@ export default function App() {
     }
     const lastUser = [...trimmedHistory].reverse().find((m) => m.role === 'user');
     if (!lastUser) return;
-    await executeAiTurn(activeConv.id, activeConv.topic || state.profile.topics[0] || 'Artificial Intelligence', trimmedHistory, lastUser.content);
+    await executeAiTurn(activeConv.id, activeConv.topic || state.profile.topics[0] || '', trimmedHistory, lastUser.content);
   }
 
   async function handleSendMessage(e) {
@@ -1072,7 +1157,7 @@ export default function App() {
     if (text && /^buat(?:kan)?\s+kuis\b/i.test(text)) {
       const m = text.match(/tentang\s+(.+?)[.?!]?$/i);
       setComposerText('');
-      await handleStartQuiz(m ? m[1].trim() : activeConv?.topic || 'Fotosintesis');
+      openQuizSetupModal(m ? m[1].trim() : activeConv?.topic || '');
       return;
     }
 
@@ -1081,7 +1166,7 @@ export default function App() {
     setChatError('');
 
     const convId = activeConv.id;
-    const convTopic = activeConv.topic || state.profile.topics[0] || 'Artificial Intelligence';
+    const convTopic = activeConv.topic || state.profile.topics[0] || '';
     const attTextBlocks = curAtts
       .filter((a) => a.textContent)
       .map((a) => `[Lampiran ${a.kind}: ${a.name}]\n${a.textContent}`)
@@ -1148,7 +1233,14 @@ export default function App() {
       if (activeReqIdRef.current !== reqId) return;
 
       const { text: replyAfterOffTopic, isOffTopic } = extractOffTopic(rawReply, text, convTopic);
-      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyAfterOffTopic, convTopic);
+      const { text: replyAfterTopicTag, topic: detectedTopic } = extractTopicTag(
+        replyAfterOffTopic,
+        text,
+        state.profile.topics,
+        convTopic
+      );
+      const effectiveTopic = !isOffTopic ? (detectedTopic || convTopic) : convTopic;
+      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyAfterTopicTag, effectiveTopic || 'Latihan');
       const { body, nextStep } = extractNextStep(bodyNoQuiz);
 
       let offTopicReminder = '';
@@ -1186,19 +1278,23 @@ export default function App() {
       const cliKindUsed = activeProvider?.type === 'cli' ? activeProvider.cliKind : null;
 
       updateState((prev) => {
-        const ensured = ensureTopicInProgress(prev.progress.topics, convTopic);
-        const topics = ensured.map((tItem) =>
-          tItem.name.toLowerCase() === convTopic.toLowerCase()
-            ? {
-                ...tItem,
-                percent: Math.min(100, tItem.percent + pctGain),
-                minutes: tItem.minutes + minGain,
-              }
-            : tItem
-        );
-        const days = prev.progress.activeDays.includes(today)
-          ? prev.progress.activeDays
-          : [...prev.progress.activeDays.slice(-29), today];
+        let topics = prev.progress.topics || [];
+        if (!isOffTopic && effectiveTopic) {
+          topics = ensureTopicInProgress(topics, effectiveTopic).map((tItem) =>
+            tItem.name.toLowerCase() === effectiveTopic.toLowerCase()
+              ? {
+                  ...tItem,
+                  percent: Math.min(100, tItem.percent + pctGain),
+                  minutes: tItem.minutes + minGain,
+                }
+              : tItem
+          );
+        }
+        const days = !isOffTopic
+          ? (prev.progress.activeDays.includes(today)
+              ? prev.progress.activeDays
+              : [...prev.progress.activeDays.slice(-29), today])
+          : prev.progress.activeDays;
 
         const nextCliUsage = cliKindUsed
           ? {
@@ -1216,7 +1312,12 @@ export default function App() {
           cliConnectedMap: nextCliConnected,
           conversations: prev.conversations.map((c) =>
             c.id === convId
-              ? { ...c, messages: [...nextHistory, aiMsg], updatedAt: Date.now() }
+              ? {
+                  ...c,
+                  topic: effectiveTopic || c.topic,
+                  messages: [...nextHistory, aiMsg],
+                  updatedAt: Date.now(),
+                }
               : c
           ),
           progress: {
@@ -1227,10 +1328,16 @@ export default function App() {
           },
         };
       });
+      if (!isOffTopic && effectiveTopic) {
+        setSelectedTopicName((cur) => cur || effectiveTopic);
+      }
     } catch (err) {
+      if (activeReqIdRef.current !== reqId) return;
       setChatError(formatRuntimeAiError(err));
     } finally {
-      setIsSending(false);
+      if (activeReqIdRef.current === reqId) {
+        setIsSending(false);
+      }
     }
   }
 
@@ -1331,6 +1438,40 @@ export default function App() {
     setCopiedId(msg.id);
     setTimeout(() => setCopiedId(null), 1300);
     showToast(t(lang, 'copied'));
+  }
+
+  function handleRateAiMessage(msgId, rating) {
+    if (!activeConv) return;
+    let nextVal = rating;
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) => {
+        if (c.id !== activeConv.id) return c;
+        return {
+          ...c,
+          messages: (c.messages || []).map((m) => {
+            if (m.id !== msgId) return m;
+            nextVal = m.rating === rating ? null : rating;
+            return { ...m, rating: nextVal };
+          }),
+        };
+      }),
+    }));
+    if (nextVal === 'up') showToast(t(lang, 'ratedUpToast'));
+    else if (nextVal === 'down') showToast(t(lang, 'ratedDownToast'));
+  }
+
+  function handleDeleteAiMessage(msgId) {
+    if (!activeConv) return;
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === activeConv.id
+          ? { ...c, messages: (c.messages || []).filter((m) => m.id !== msgId), updatedAt: Date.now() }
+          : c
+      ),
+    }));
+    showToast(t(lang, 'deletedMsgToast'));
   }
 
   useEffect(() => {
@@ -2328,6 +2469,102 @@ export default function App() {
         </div>
 
         {renderUpdateBanner()}
+      {quizSetupOpen && (
+        <div
+          className="whatsnew-backdrop"
+          onClick={() => setQuizSetupOpen(false)}
+        >
+          <div
+            className="whatsnew-modal quiz-setup-modal anim-panel-playful"
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="whatsnew-top">
+              <span className="whatsnew-ver-pill">
+                <FileEdit size={12} style={{ marginRight: 5 }} />
+                {t(lang, 'quizSetupTitle')}
+              </span>
+              <button
+                type="button"
+                className="whatsnew-close-btn"
+                onClick={() => setQuizSetupOpen(false)}
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p className="whatsnew-sub" style={{ marginBottom: 16 }}>{t(lang, 'quizSetupSub')}</p>
+
+            <div className="quiz-setup-field">
+              <label className="quiz-setup-label">{t(lang, 'quizTopicLabel')}</label>
+              <input
+                type="text"
+                className="quiz-setup-input"
+                placeholder={t(lang, 'quizTopicPlaceholder')}
+                value={quizSetupTopic}
+                onChange={(e) => setQuizSetupTopic(e.target.value)}
+              />
+            </div>
+
+            <div className="quiz-setup-field">
+              <label className="quiz-setup-label">{t(lang, 'quizCountLabel')}</label>
+              <div className="quiz-setup-pills">
+                {[10, 15, 20].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`quiz-setup-pill ${quizSetupCount === n ? 'active' : ''}`}
+                    onClick={() => setQuizSetupCount(n)}
+                  >
+                    {n} {t(lang, 'quizQuestionsUnit')}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={10}
+                  max={30}
+                  className="quiz-setup-num"
+                  value={quizSetupCount}
+                  onChange={(e) => setQuizSetupCount(Math.max(10, Math.min(30, Number(e.target.value) || 10)))}
+                  aria-label={t(lang, 'quizCountLabel')}
+                />
+              </div>
+            </div>
+
+            <div className="quiz-setup-field">
+              <label className="quiz-setup-label">{t(lang, 'quizDiffLabel')}</label>
+              <div className="quiz-setup-pills">
+                {[
+                  { val: 'Mudah', key: 'quizDiffEasy' },
+                  { val: 'Sedang', key: 'quizDiffMed' },
+                  { val: 'Sulit', key: 'quizDiffHard' },
+                ].map((d) => (
+                  <button
+                    key={d.val}
+                    type="button"
+                    className={`quiz-setup-pill ${quizSetupDiff === d.val ? 'active' : ''}`}
+                    onClick={() => setQuizSetupDiff(d.val)}
+                  >
+                    {t(lang, d.key)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="whatsnew-cta-btn"
+              style={{ marginTop: 18 }}
+              disabled={isMakingQuiz}
+              onClick={() => handleStartQuiz(quizSetupTopic, Math.max(10, quizSetupCount), quizSetupDiff)}
+            >
+              {t(lang, 'quizStartBtn')} ({Math.max(10, quizSetupCount)} {t(lang, 'quizQuestionsUnit')})
+            </button>
+          </div>
+        </div>
+      )}
+
       {!whatsNewDismissed && state.lastSeenVersion !== APP_VERSION && (
         <div
           className="whatsnew-backdrop"
@@ -2360,20 +2597,20 @@ export default function App() {
             <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
             <ul className="whatsnew-list">
               <li>
-                <span className="whatsnew-ico"><PanelLeftOpen size={14} /></span>
-                <span>Sidebar Liquid Glass minimalis baru — Penyedia AI & Data Lokal kini rapi di Pengaturan.</span>
+                <span className="whatsnew-ico"><Sparkles size={14} /></span>
+                <span>Fix status "NORTH sedang menyusun jawaban..." yang sebelumnya tetap muncul setelah AI selesai menjawab.</span>
+              </li>
+              <li>
+                <span className="whatsnew-ico"><TrendingUp size={14} /></span>
+                <span>Progres Belajar kini 100% mengikuti materi yang benar-benar dipilih & dipelajari pengguna — tanpa topik AI bawaan.</span>
               </li>
               <li>
                 <span className="whatsnew-ico"><Paperclip size={14} /></span>
-                <span>Lampirkan gambar, file, atau folder langsung di chat + tombol Ulang & Hentikan AI.</span>
+                <span>Lampiran gambar/file kini rapi di dalam kolom chat + bilah aksi bawah jawaban AI (nilai 👍/👎, salin, simpan, ulang, hapus).</span>
               </li>
               <li>
-                <span className="whatsnew-ico"><Sparkles size={14} /></span>
-                <span>Gaya belajar baru (Praktik hingga Meneliti Mendalam) + auto-cek koneksi saat klik Pakai.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><RefreshCw size={14} /></span>
-                <span>Fix 9Router streaming, lanjutkan materi tanpa ulang, & keterbacaan Dark Mode lebih tajam.</span>
+                <span className="whatsnew-ico"><FileEdit size={14} /></span>
+                <span>Kuis kini minimal 10 soal (bisa diatur jumlah & kesulitannya) dan langsung muncul di chat yang sedang berjalan.</span>
               </li>
             </ul>
             <button
@@ -2825,7 +3062,7 @@ export default function App() {
             <button
               type="button"
               className="pill-quiz-white-btn"
-              onClick={() => handleStartQuiz()}
+              onClick={() => openQuizSetupModal()}
             >
               <FileEdit size={14} />
               <span>{t(lang, 'createQuiz')}</span>
@@ -2866,41 +3103,6 @@ export default function App() {
                           <div className="ai-card-identity">
                             <span className="ai-card-name">NORTH · Tutor AI</span>
                           </div>
-                          <div className="ai-card-actions">
-                            <button
-                              type="button"
-                              className="ai-mini-btn retry-playful-btn"
-                              disabled={isSending}
-                              onClick={() => handleRetryAiMessage(msg.id)}
-                              title={t(lang, 'retryBtn')}
-                            >
-                              <RotateCw size={13} className="retry-spin-ico" />
-                              <span>{t(lang, 'retryBtn')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className={`ai-mini-btn ${copiedId === msg.id ? 'copied-pop' : ''}`}
-                              onClick={() => handleCopyMessage(msg)}
-                            >
-                              {copiedId === msg.id ? <Check size={13} /> : <Copy size={13} />}
-                              <span>{copiedId === msg.id ? t(lang, 'copied') : t(lang, 'copy')}</span>
-                              {copiedId === msg.id && <span className="spark-float">✦</span>}
-                            </button>
-                            <button
-                              type="button"
-                              className={`ai-mini-btn ${savedAnimId === msg.id ? 'saved-pop' : ''}`}
-                              onClick={() => handleSaveMaterial(msg)}
-                            >
-                              <Bookmark
-                                size={13}
-                                fill={savedAnimId === msg.id ? 'currentColor' : 'none'}
-                              />
-                              <span>
-                                {savedAnimId === msg.id ? t(lang, 'saved') : t(lang, 'save')}
-                              </span>
-                              {savedAnimId === msg.id && <span className="spark-float">+1</span>}
-                            </button>
-                          </div>
                         </div>
 
                         {msg.isOffTopic && (
@@ -2929,6 +3131,67 @@ export default function App() {
                             </div>
                           </div>
                         )}
+
+                        <div className="ai-footer-bar" role="toolbar" aria-label="Aksi jawaban AI">
+                          <button
+                            type="button"
+                            className={`ai-icon-action ${msg.rating === 'up' ? 'active-up' : ''}`}
+                            onClick={() => handleRateAiMessage(msg.id, 'up')}
+                            title={t(lang, 'rateUpTitle')}
+                            aria-label={t(lang, 'rateUpTitle')}
+                          >
+                            <ThumbsUp size={15} fill={msg.rating === 'up' ? 'currentColor' : 'none'} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`ai-icon-action ${msg.rating === 'down' ? 'active-down' : ''}`}
+                            onClick={() => handleRateAiMessage(msg.id, 'down')}
+                            title={t(lang, 'rateDownTitle')}
+                            aria-label={t(lang, 'rateDownTitle')}
+                          >
+                            <ThumbsDown size={15} fill={msg.rating === 'down' ? 'currentColor' : 'none'} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`ai-icon-action ${copiedId === msg.id ? 'active-ok' : ''}`}
+                            onClick={() => handleCopyMessage(msg)}
+                            title={copiedId === msg.id ? t(lang, 'copied') : t(lang, 'copy')}
+                            aria-label={t(lang, 'copy')}
+                          >
+                            {copiedId === msg.id ? <Check size={15} /> : <Copy size={15} />}
+                          </button>
+                          <button
+                            type="button"
+                            className={`ai-icon-action ${savedAnimId === msg.id || state.savedMaterials.some((s) => s.id === msg.id) ? 'active-saved' : ''}`}
+                            onClick={() => handleSaveMaterial(msg)}
+                            title={savedAnimId === msg.id ? t(lang, 'saved') : t(lang, 'save')}
+                            aria-label={t(lang, 'save')}
+                          >
+                            <Bookmark
+                              size={15}
+                              fill={savedAnimId === msg.id || state.savedMaterials.some((s) => s.id === msg.id) ? 'currentColor' : 'none'}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action retry-playful-btn"
+                            disabled={isSending}
+                            onClick={() => handleRetryAiMessage(msg.id)}
+                            title={t(lang, 'retryBtn')}
+                            aria-label={t(lang, 'retryBtn')}
+                          >
+                            <RotateCw size={15} className="retry-spin-ico" />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action danger"
+                            onClick={() => handleDeleteAiMessage(msg.id)}
+                            title={t(lang, 'deleteMsgTitle')}
+                            aria-label={t(lang, 'deleteMsgTitle')}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </article>
                       {msg.quiz && msg.quiz.questions?.length > 0 && (
                         <div className="inline-quiz-wrap">
@@ -3050,99 +3313,110 @@ export default function App() {
               onChange={(e) => handleAttachFiles(e, true)}
             />
 
-            {/* Search-Expand Floating Composer with Attachments & Stop AI */}
+            {/* Search-Expand Floating Composer with Inline Attachments & Stop AI */}
             <form className="composer-dock" onSubmit={handleSendMessage}>
-              {attachments.length > 0 && (
-                <div className="composer-att-bar anim-panel-playful">
-                  {attachments.map((att) => (
-                    <div key={att.id} className="composer-att-chip">
-                      {att.kind === 'image' && att.dataUrl ? (
-                        <img src={att.dataUrl} alt={att.name} className="composer-att-thumb" />
-                      ) : att.kind === 'folder' ? (
-                        <FolderOpen size={13} />
-                      ) : (
-                        <FileText size={13} />
-                      )}
-                      <span className="composer-att-name">{att.name}</span>
-                      <button
-                        type="button"
-                        className="composer-att-remove"
-                        onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <div
                 className={`composer-box ${
                   composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
-                }`}
+                } ${attachments.length > 0 ? 'has-attachments' : ''}`}
               >
-                <div className="composer-attach-wrap">
-                  <button
-                    type="button"
-                    className={`composer-attach-btn ${attachMenuOpen ? 'open' : ''}`}
-                    title={t(lang, 'attachTitle')}
-                    onClick={() => setAttachMenuOpen((v) => !v)}
-                  >
-                    <Paperclip size={16} />
-                  </button>
-                  {attachMenuOpen && (
-                    <div className="composer-attach-popover anim-panel-playful">
-                      <button type="button" className="attach-opt-btn" onClick={() => imageInputRef.current?.click()}>
-                        <ImageIcon size={14} />
-                        <span>{t(lang, 'attachImage')}</span>
-                      </button>
-                      <button type="button" className="attach-opt-btn" onClick={() => fileInputRef.current?.click()}>
-                        <FileText size={14} />
-                        <span>{t(lang, 'attachFile')}</span>
-                      </button>
-                      <button type="button" className="attach-opt-btn" onClick={() => folderInputRef.current?.click()}>
-                        <FolderOpen size={14} />
-                        <span>{t(lang, 'attachFolder')}</span>
-                      </button>
-                    </div>
+                {attachments.length > 0 && (
+                  <div className="composer-att-bar anim-panel-playful">
+                    {attachments.map((att) =>
+                      att.kind === 'image' && att.dataUrl ? (
+                        <div key={att.id} className="composer-att-img-card" title={att.name}>
+                          <img src={att.dataUrl} alt={att.name} className="composer-att-img-preview" />
+                          <button
+                            type="button"
+                            className="composer-att-img-remove"
+                            onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                            aria-label="Hapus lampiran"
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div key={att.id} className="composer-att-chip">
+                          {att.kind === 'folder' ? <FolderOpen size={13} /> : <FileText size={13} />}
+                          <span className="composer-att-name">{att.name}</span>
+                          <button
+                            type="button"
+                            className="composer-att-remove"
+                            onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                            aria-label="Hapus lampiran"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+
+                <div className="composer-input-row">
+                  <div className="composer-attach-wrap">
+                    <button
+                      type="button"
+                      className={`composer-attach-btn ${attachMenuOpen ? 'open' : ''}`}
+                      title={t(lang, 'attachTitle')}
+                      onClick={() => setAttachMenuOpen((v) => !v)}
+                    >
+                      <Paperclip size={16} />
+                    </button>
+                    {attachMenuOpen && (
+                      <div className="composer-attach-popover anim-panel-playful">
+                        <button type="button" className="attach-opt-btn" onClick={() => imageInputRef.current?.click()}>
+                          <ImageIcon size={14} />
+                          <span>{t(lang, 'attachImage')}</span>
+                        </button>
+                        <button type="button" className="attach-opt-btn" onClick={() => fileInputRef.current?.click()}>
+                          <FileText size={14} />
+                          <span>{t(lang, 'attachFile')}</span>
+                        </button>
+                        <button type="button" className="attach-opt-btn" onClick={() => folderInputRef.current?.click()}>
+                          <FolderOpen size={14} />
+                          <span>{t(lang, 'attachFolder')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    ref={composerInputRef}
+                    type="text"
+                    className="composer-input"
+                    placeholder={t(lang, 'askPlaceholder')}
+                    value={composerText}
+                    onFocus={() => setComposerExpanded(true)}
+                    onBlur={() => {
+                      if (!composerText.trim() && attachments.length === 0) setComposerExpanded(false);
+                    }}
+                    onChange={(e) => setComposerText(e.target.value)}
+                  />
+                  {!composerExpanded && !composerText && attachments.length === 0 && (
+                    <span className="composer-kbd-hint">{modKey} K</span>
+                  )}
+                  {isSending ? (
+                    <button
+                      type="button"
+                      className="composer-stop-btn"
+                      onClick={handleStopGeneration}
+                      title={t(lang, 'stopBtn')}
+                      aria-label={t(lang, 'stopBtn')}
+                    >
+                      <Square size={14} fill="currentColor" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="composer-send-btn"
+                      disabled={!composerText.trim() && attachments.length === 0}
+                      aria-label={t(lang, 'sendLabel')}
+                    >
+                      <ArrowRight size={17} />
+                    </button>
                   )}
                 </div>
-
-                <input
-                  ref={composerInputRef}
-                  type="text"
-                  className="composer-input"
-                  placeholder={t(lang, 'askPlaceholder')}
-                  value={composerText}
-                  onFocus={() => setComposerExpanded(true)}
-                  onBlur={() => {
-                    if (!composerText.trim() && attachments.length === 0) setComposerExpanded(false);
-                  }}
-                  onChange={(e) => setComposerText(e.target.value)}
-                />
-                {!composerExpanded && !composerText && attachments.length === 0 && (
-                  <span className="composer-kbd-hint">{modKey} K</span>
-                )}
-                {isSending ? (
-                  <button
-                    type="button"
-                    className="composer-stop-btn"
-                    onClick={handleStopGeneration}
-                    title={t(lang, 'stopBtn')}
-                    aria-label={t(lang, 'stopBtn')}
-                  >
-                    <Square size={14} fill="currentColor" />
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    className="composer-send-btn"
-                    disabled={!composerText.trim() && attachments.length === 0}
-                    aria-label={t(lang, 'sendLabel')}
-                  >
-                    <ArrowRight size={17} />
-                  </button>
-                )}
               </div>
             </form>
           </>
@@ -3160,20 +3434,33 @@ export default function App() {
                   </p>
                 </div>
 
-                <select
-                  className="topic-select"
-                  value={selectedTopicObj?.name || ''}
-                  onChange={(e) => setSelectedTopicName(e.target.value)}
-                >
-                  {state.progress.topics.map((tItem) => (
-                    <option key={tItem.name} value={tItem.name}>
-                      {tItem.name}
-                    </option>
-                  ))}
-                </select>
+                {state.progress.topics.length > 0 && (
+                  <select
+                    className="topic-select"
+                    value={selectedTopicObj?.name || ''}
+                    onChange={(e) => setSelectedTopicName(e.target.value)}
+                  >
+                    {state.progress.topics.map((tItem) => (
+                      <option key={tItem.name} value={tItem.name}>
+                        {tItem.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
-              <MountainProgress topic={selectedTopicObj} lang={lang} />
+              {selectedTopicObj ? (
+                <MountainProgress topic={selectedTopicObj} lang={lang} />
+              ) : (
+                <div className="empty-state-box" style={{ margin: '12px 0 20px', textAlign: 'center', padding: '28px 20px' }}>
+                  <p style={{ margin: '0 0 12px', color: 'var(--ink-2)', fontSize: 14 }}>
+                    Belum ada topik belajar yang tercatat. Mulai chat tentang materi yang ingin kamu pelajari atau atur topik di Profil Belajar.
+                  </p>
+                  <button type="button" className="btn-dark-solid" onClick={() => handleNewChat()}>
+                    <span>{t(lang, 'newChat')}</span>
+                  </button>
+                </div>
+              )}
 
               <div className="stats-grid">
                 <div className="stat-card" style={{ animationDelay: '0.06s' }}>

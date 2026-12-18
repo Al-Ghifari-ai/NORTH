@@ -2812,3 +2812,82 @@ export function t(langSetting, key) {
   const code = getLangCode(langSetting);
   return DICT[code]?.[key] || DICT.id[key] || key;
 }
+
+
+// NORTH v0.6.3.2 — AI Footer Action Bar (Rate Up/Down, Copy, Save, Retry, Delete)
+const V0632_KEYS = {
+  id: {
+    rateUpTitle: 'Jawaban membantu',
+    rateDownTitle: 'Jawaban kurang cocok',
+    deleteMsgTitle: 'Hapus jawaban',
+    ratedUpToast: 'Terima kasih atas penilaiannya!',
+    ratedDownToast: 'Dicatat — akan kami perbaiki.',
+    deletedMsgToast: 'Jawaban dihapus.',
+  },
+  en: {
+    rateUpTitle: 'Good response',
+    rateDownTitle: 'Bad response',
+    deleteMsgTitle: 'Delete response',
+    ratedUpToast: 'Thanks for the feedback!',
+    ratedDownToast: 'Noted — feedback recorded.',
+    deletedMsgToast: 'Response deleted.',
+  },
+  ja: {
+    rateUpTitle: '良い回答',
+    rateDownTitle: '改善が必要',
+    deleteMsgTitle: '回答を削除',
+    ratedUpToast: '評価ありがとうございます！',
+    ratedDownToast: 'フィードバックを記録しました。',
+    deletedMsgToast: '回答を削除しました。',
+  },
+};
+Object.entries(V0632_KEYS).forEach(([code, map]) => {
+  if (STRINGS[code]) Object.assign(STRINGS[code], map);
+});
+
+
+// NORTH v0.6.3.2 — Quiz Setup Modal Strings (Min 10 Questions)
+const V0632_QUIZ_KEYS = {
+  id: {
+    quizSetupTitle: 'Atur Kuis',
+    quizSetupSub: 'Kuis akan muncul langsung di chat yang sedang berlangsung.',
+    quizTopicLabel: 'Topik kuis',
+    quizTopicPlaceholder: 'Contoh: Bahasa Inggris, Psikologi, Matematika...',
+    quizCountLabel: 'Jumlah soal (minimal 10)',
+    quizDiffLabel: 'Tingkat kesulitan',
+    quizDiffEasy: 'Mudah',
+    quizDiffMed: 'Sedang',
+    quizDiffHard: 'Sulit',
+    quizStartBtn: 'Mulai Kuis',
+    quizQuestionsUnit: 'soal',
+  },
+  en: {
+    quizSetupTitle: 'Configure Quiz',
+    quizSetupSub: 'The quiz will appear directly inside your current chat.',
+    quizTopicLabel: 'Quiz topic',
+    quizTopicPlaceholder: 'e.g. English Grammar, Psychology, Algebra...',
+    quizCountLabel: 'Number of questions (min 10)',
+    quizDiffLabel: 'Difficulty',
+    quizDiffEasy: 'Easy',
+    quizDiffMed: 'Medium',
+    quizDiffHard: 'Hard',
+    quizStartBtn: 'Start Quiz',
+    quizQuestionsUnit: 'questions',
+  },
+  ja: {
+    quizSetupTitle: 'クイズ設定',
+    quizSetupSub: 'クイズは現在のチャット内に直接表示されます。',
+    quizTopicLabel: 'クイズのトピック',
+    quizTopicPlaceholder: '例：英語、心理学、数学...',
+    quizCountLabel: '問題数（最低10問）',
+    quizDiffLabel: '難易度',
+    quizDiffEasy: '初級',
+    quizDiffMed: '中級',
+    quizDiffHard: '上級',
+    quizStartBtn: 'クイズを開始',
+    quizQuestionsUnit: '問',
+  },
+};
+Object.entries(V0632_QUIZ_KEYS).forEach(([code, map]) => {
+  if (STRINGS[code]) Object.assign(STRINGS[code], map);
+});

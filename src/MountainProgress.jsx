@@ -8,9 +8,10 @@ import { t } from './i18n.js';
  */
 export default function MountainProgress({ topic, lang = 'id' }) {
   const pct = Math.max(0, Math.min(100, Number(topic?.percent ?? 0)));
-  const baseLabel = topic?.baseLabel || t(lang, 'baseCampWord');
+  const topicName = topic?.name || '';
+  const baseLabel = topic?.baseLabel || (topicName ? `Dasar ${topicName}` : t(lang, 'baseCampWord'));
   const midLabel = topic?.midLabel || t(lang, 'fundamentalFallback');
-  const peakLabel = topic?.peak || topic?.name || 'Machine Learning';
+  const peakLabel = topic?.peak || (topicName ? `${topicName} Lanjut` : t(lang, 'learningTopics'));
 
   // Coordinates calibrated precisely to /mountain-clean.png (aspect 1548x588 -> viewBox 840x320)
   const p0 = { x: 108, y: 274 }; // Base Camp on left snow slope

@@ -10,25 +10,14 @@ export const DEFAULT_PROGRESS = {
   activeDays: [],
   quizCorrect: 0,
   quizTotal: 0,
-  topics: [
-    {
-      name: 'Artificial Intelligence',
-      peak: 'Machine Learning',
-      baseLabel: 'Dasar AI',
-      midLabel: 'Konsep Fundamental',
-      percent: 0,
-      minutes: 0,
-      quizAccuracy: 0,
-      quizCount: 0,
-    },
-  ],
+  topics: [],
 };
 
 export const DEFAULT_CONVERSATIONS = [
   {
     id: 'conv-welcome-1',
     title: 'Chat baru',
-    topic: 'Artificial Intelligence',
+    topic: '',
     updatedAt: Date.now(),
     messages: [],
   },
@@ -59,7 +48,7 @@ export const DEFAULT_STATE = {
   tutorMode: 'free',
   account: DEFAULT_ACCOUNT,
   profile: {
-    topics: ['Artificial Intelligence'],
+    topics: [],
     level: 'Pemula',
     goal: 'Memahami konsep dari nol sampai bisa praktik',
     style: 'Langsung ke inti + analogi sederhana',
@@ -128,15 +117,26 @@ export function loadState() {
       customConfig: { ...DEFAULT_STATE.customConfig, ...(parsed.customConfig || {}) },
       selectedModels,
       detectedModels,
-      progress: {
-        ...DEFAULT_PROGRESS,
-        ...(parsed.progress || {}),
-        activeDays: Array.isArray(parsed.progress?.activeDays) ? parsed.progress.activeDays : [],
-        topics:
-          Array.isArray(parsed.progress?.topics) && parsed.progress.topics.length > 0
-            ? parsed.progress.topics
-            : DEFAULT_PROGRESS.topics,
-      },
+      progress: (() => {
+        const profileTopics = Array.isArray(parsed.profile?.topics) ? parsed.profile.topics : [];
+        const profileSet = new Set(profileTopics.map((x) => String(x || '').trim().toLowerCase()));
+        const rawTopics = Array.isArray(parsed.progress?.topics) ? parsed.progress.topics : [];
+        const cleanedTopics = rawTopics.filter((tItem) => {
+          const nm = String(tItem?.name || '').trim().toLowerCase();
+          if (!nm) return false;
+          // Drop legacy default "Artificial Intelligence" if the user never picked it in their profile and never took a quiz on it
+          if (nm === 'artificial intelligence' && !profileSet.has(nm) && (tItem.quizCount || 0) === 0) {
+            return false;
+          }
+          return true;
+        });
+        return {
+          ...DEFAULT_PROGRESS,
+          ...(parsed.progress || {}),
+          activeDays: Array.isArray(parsed.progress?.activeDays) ? parsed.progress.activeDays : [],
+          topics: cleanedTopics,
+        };
+      })(),
       conversations:
         Array.isArray(parsed.conversations) && parsed.conversations.length > 0
           ? parsed.conversations

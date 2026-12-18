@@ -6210,3 +6210,262 @@ select.topic-select option {
 .settings-providers-embed {
   width: 100%;
 }
+
+
+/* ============================================================================
+   NORTH v0.6.3.2 — Inline Composer Attachments, AI Footer Bar & Quiz Setup
+   ============================================================================ */
+.composer-dock {
+  flex-direction: column;
+  align-items: center;
+}
+
+.composer-box {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.composer-box.has-attachments {
+  border-radius: 22px !important;
+  padding: 10px 12px 10px 16px;
+}
+
+.composer-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.composer-box .composer-att-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  max-width: 100%;
+}
+
+[data-theme='dark'] .composer-box .composer-att-bar {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.composer-att-img-card {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.composer-att-img-preview {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  display: block;
+}
+
+[data-theme='dark'] .composer-att-img-preview {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.composer-att-img-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.composer-att-img-remove:hover {
+  transform: scale(1.12);
+  background: #ef4444;
+}
+
+/* Minimalist Bottom AI Response Action Bar (like Gemini/ChatGPT) */
+.ai-footer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+[data-theme='dark'] .ai-footer-bar {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.ai-icon-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ai-icon-action:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.07);
+  color: var(--ink-1);
+  transform: translateY(-1px);
+}
+
+[data-theme='dark'] .ai-icon-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.ai-icon-action:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.ai-icon-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ai-icon-action.active-up {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.ai-icon-action.active-down {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.ai-icon-action.active-ok {
+  color: #0284c7;
+  background: rgba(14, 165, 233, 0.12);
+}
+
+.ai-icon-action.active-saved {
+  color: #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.ai-icon-action.danger:hover:not(:disabled) {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* Liquid Glass Quiz Setup Modal */
+.quiz-setup-modal {
+  max-width: 440px;
+}
+
+.quiz-setup-field {
+  margin-bottom: 14px;
+}
+
+.quiz-setup-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+
+.quiz-setup-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink-1);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme='dark'] .quiz-setup-input {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.quiz-setup-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+
+.quiz-setup-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.quiz-setup-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+[data-theme='dark'] .quiz-setup-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+}
+
+.quiz-setup-pill.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(59, 130, 246, 0.28));
+  border-color: rgba(56, 189, 248, 0.65);
+  color: var(--ink-1);
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.18);
+}
+
+[data-theme='dark'] .quiz-setup-pill.active {
+  color: #ffffff;
+}
+
+.quiz-setup-num {
+  width: 68px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink-1);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+}
+
+[data-theme='dark'] .quiz-setup-num {
+  background: rgba(15, 23, 42, 0.6);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}

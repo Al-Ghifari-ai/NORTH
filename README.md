@@ -1,15 +1,15 @@
-# NORTH — Personal AI Learning Platform (v0.6.3.1)
+# NORTH — Personal AI Learning Platform (v0.6.3.2)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="120" height="120" style="border-radius:28px;box-shadow:0 16px 32px rgba(14,58,97,.3)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.6.3.1</b> · Desktop app (Tauri 2 + React + Vite) for one-on-one AI tutoring.<br>BYOK — bring your own API key, no server NORTH, no built-in AI.</p>
+  <p align="center"><b>v0.6.3.2</b> · Desktop app (Tauri 2 + React + Vite) for one-on-one AI tutoring.<br>BYOK — bring your own API key, no server NORTH, no built-in AI.</p>
   <p align="center">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%20(Apple%20Silicon)-blue?style=flat-square">
     <img alt="Build Windows" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/windows.yml?label=Windows%20build&style=flat-square">
     <img alt="Build macOS" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/macos.yml?label=macOS%20build&style=flat-square">
-    <img alt="Version" src="https://img.shields.io/badge/version-0.6.3.1-orange?style=flat-square">
+    <img alt="Version" src="https://img.shields.io/badge/version-0.6.3.2-orange?style=flat-square">
   </p>
 </p>
 
@@ -53,7 +53,7 @@
 
 ---
 
-## ✨ Key Features v0.6.3.1
+## ✨ Key Features v0.6.3.2
 
 ### 🏔️ Clean High-Res Welcome Screen
 - `public/welcome-clean.jpg` (native 2720×1530) with zero overlapping text/button artifacts.
@@ -141,24 +141,24 @@ After explaining, tutor **stops** and shows:
 
 ## 📥 Download & Install
 
-### 📦 v0.6.3.1 (Latest)
+### 📦 v0.6.3.2 (Latest)
 
 | Platform | File | Notes |
 |----------|------|-------|
-| **Windows 10/11 (x64)** | `NORTH-0.6.3.1-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.3.1-macos-apple-silicon.dmg` | DMG installer |
+| **Windows 10/11 (x64)** | `NORTH-0.6.3.2-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.3.2-macos-apple-silicon.dmg` | DMG installer |
 
-> Download from **Releases** on GitHub. If 404, grab from **Actions → Artifacts** (`NORTH-0.6.3.1-windows-x64` / `NORTH-0.6.3.1-macos-apple-silicon`).
+> Download from **Releases** on GitHub. If 404, grab from **Actions → Artifacts** (`NORTH-0.6.3.2-windows-x64` / `NORTH-0.6.3.2-macos-apple-silicon`).
 
 ### 🔄 Installation
 
 #### Windows
-1. Download `NORTH-0.6.3.1-windows-x64.exe`
+1. Download `NORTH-0.6.3.2-windows-x64.exe`
 2. Run installer (NSIS) → follow wizard
 3. Open **NORTH** from Start Menu / Desktop
 
 #### macOS (Apple Silicon M1/M2/M3)
-1. Download `NORTH-0.6.3.1-macos-apple-silicon.dmg`
+1. Download `NORTH-0.6.3.2-macos-apple-silicon.dmg`
 2. Open DMG → drag **NORTH.app** to **Applications**
 3. Open from Launchpad / Applications
 4. If "cannot be opened because the developer cannot be verified":  
@@ -178,7 +178,7 @@ cd NORTH
 npm install
 npm run tauri dev                          # development (hot reload)
 npm run tauri build -- --bundles nsis       # production → NSIS
-# Output: src-tauri/target/release/bundle/nsis/NORTH-0.6.3.1-windows-x64.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH-0.6.3.2-windows-x64.exe
 ```
 
 **macOS:** add Xcode Command Line Tools (`xcode-select --install`)
@@ -188,7 +188,7 @@ cd NORTH
 npm install
 npm run tauri dev                                                          # development
 npm run tauri build -- --target aarch64-apple-darwin --bundles dmg,app      # production → DMG
-# Output: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/NORTH-0.6.3.1-macos-apple-silicon.dmg
+# Output: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/NORTH-0.6.3.2-macos-apple-silicon.dmg
 ```
 
 > Installers are **not committed** to the repo. Build from source or download from **Actions Artifacts / Releases**.
@@ -221,7 +221,7 @@ NORTH/
 ├── src-tauri/
 │   ├── src/main.rs              # HTTP proxy backend (reqwest) + check_app_update
 │   ├── build.rs                 # Build script
-│   ├── tauri.conf.json          # productName "NORTH", version 0.6.3.1, CSP, NSIS + DMG + updater
+│   ├── tauri.conf.json          # productName "NORTH", version 0.6.3.2, CSP, NSIS + DMG + updater
 │   ├── Cargo.toml / Cargo.lock
 │   ├── capabilities/default.json
 │   └── icons/
@@ -231,7 +231,7 @@ NORTH/
 ├── .github/workflows/
 │   ├── windows.yml              # Windows x64 build (NSIS) + auto Release
 │   └── macos.yml                # macOS Apple Silicon build (DMG) + auto Release
-├── package.json                 # version 0.6.3.1
+├── package.json                 # version 0.6.3.2
 ├── vite.config.js
 ├── index.html
 ├── .gitignore
@@ -295,7 +295,7 @@ NORTH/
 
 ## 📦 Releases
 
-### v0.6.3.1 (Latest)
+### v0.6.3.2 (Latest)
 - **Live Auto-Model Discovery (`/models`)** — automatically detects active models from your API key or custom router (Gemini, NVIDIA NIM, OpenAI, Claude, DeepSeek, OpenRouter, Ollama, LM Studio, and Custom / 9Router)
 - **Self-Healing Model Fallback** — automatically switches to a working live model if a default/saved model is deprecated (`404`/`410`) or unconfigured
 - **Scrollable Detected Model Selector** — pick from all detected models directly in the Provider card and Chat topbar with one-click `↻ Auto` refresh
@@ -303,8 +303,8 @@ NORTH/
 - **3-Tier Resilient Auto-Updater** — handles GitHub API rate limits and prereleases cleanly without false update failures
 
 **Download:**
-- Windows: `NORTH-0.6.3.1-windows-x64.exe`
-- macOS: `NORTH-0.6.3.1-macos-apple-silicon.dmg`
+- Windows: `NORTH-0.6.3.2-windows-x64.exe`
+- macOS: `NORTH-0.6.3.2-macos-apple-silicon.dmg`
 
 ### v0.6.2.7
 - **Clean Welcome Screen** — replaced with `welcome-clean.jpg` (2720×1530), removed tagline, fixed overlapping Mulai button
@@ -334,13 +334,13 @@ NORTH/
 
 | Workflow | Artifact Name | File |
 |----------|---------------|------|
-| Windows installer (x64) | `NORTH-0.6.3.1-windows-x64` | `.exe` (NSIS) |
-| macOS installer (Apple Silicon M-Series) | `NORTH-0.6.3.1-macos-apple-silicon` | `.dmg` |
+| Windows installer (x64) | `NORTH-0.6.3.2-windows-x64` | `.exe` (NSIS) |
+| macOS installer (Apple Silicon M-Series) | `NORTH-0.6.3.2-macos-apple-silicon` | `.dmg` |
 
 ---
 
 <p align="center">
-  <b>NORTH v0.6.3.1</b> — Built with Tauri 2 + React 18 + Vite 5 + Rust.<br>
+  <b>NORTH v0.6.3.2</b> — Built with Tauri 2 + React 18 + Vite 5 + Rust.<br>
   Mountain logo & design by the owner. AI tutor by professional <i>system prompt</i>.<br>
   <br>
   <a href="https://github.com/Al-Ghifari-ai/NORTH/issues">Report Bug</a> · 

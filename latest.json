@@ -1,0 +1,16 @@
+{
+  "version": "0.6.3.1",
+  "notes": "See release notes at https://github.com/Al-Ghifari-ai/NORTH/releases/tag/v0.6.3.1",
+  "pub_date": "2026-12-18T13:48:30Z",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.3.1/NORTH-0.6.3.1-windows-x64.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSK1ZLTnFQN210bFpONlB0ZVJ5cEZ2MEU1a0cxSld6VlJ0bG1CanplODdJdlNDSHZuWUNxMFRhMEhqcW5TUDVQQWF4V1ozYVE1UllXMndKc25waWFxY1E5NEhrM2tYRGdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjAxMDQ5CWZpbGU6Tk9SVEhfMC42LjMxX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjYuMzEKa2FTZEJheEFCNzczQlI1bWp0V2E0K3UxRnIwZyt3bWtLemRVR0tsbjZRSHJXZXFxTmlpRm9taU5kaFRDbVlvMGpTYUNaSkdDZWNTYllXK0lxdDhmQlE9PQo="
+    },
+    "darwin-aarch64": {
+      "url": "https://github.com/Al-Ghifari-ai/NORTH/releases/download/v0.6.3.1/NORTH-0.6.3.1-macos-apple-silicon.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSK1ZLTnFQN210bGZ1b3AyVWViUHJkUi92b1hxZHZMelpEcGlkYVRaU2FBMHk1WmwwdVZKeGRBSnVLSDlGaUUvQnJQeXFLcVJUd0VocHowL3RvRFpsNlFkUTBVYVNtV1FRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjAxNjI0CWZpbGU6Tk9SVEguYXBwLnRhci5negl2ZXJzaW9uOjAuNi4zMQowT00xdFUwd3VnTUhnV1hzZ3I4T0cyc1hPbklVQW5FT0pTMjExTHMvcjJQT1phK3BqcVo1VWRIVGdLY1piNlZhNWljSGh1SlcwanM4dkx1eTJaRlhDZz09Cg=="
+    }
+  },
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSK1ZLTnFQN210bFowKzlOZGROQUNUVWhBaUVFV1drVE50TnRiM0VsTzB5NlU2WDdBU2g2S0tybi9RcWZlNGZsdWJpeW5UWHczcUg0MjdhaDNUOFhNQ2V2YlJKK3k0eEFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjAyMDQ2CWZpbGU6bGF0ZXN0Lmpzb24JdmVyc2lvbjowLjYuMy4xCjg0MHJSR1p1ekJMN2hOcnZRc3JremtrellvNjN6TXlQeUNhQVFZNVEzbyt2WGdCVW82ZzNMelpFYVRiWXd2NzR2b1h6WEMwYzNCeWVCS1owbEkrTkFnPT0K"
+}
