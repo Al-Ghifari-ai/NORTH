@@ -14,11 +14,9 @@ function getTauriInvoke() {
 
 function isNewerVersion(latest, current) {
   const parse = (v) =>
-    String(v || '')
-      .trim()
-      .replace(/^v/i, '')
-      .split('.')
-      .map((s) => parseInt(s.replace(/\D.*$/, ''), 10) || 0);
+    (String(v || '')
+      .match(/\d+/g) || [])
+      .map(Number);
   const a = parse(latest);
   const b = parse(current);
   const len = Math.max(a.length, b.length);
