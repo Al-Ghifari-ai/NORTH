@@ -50,6 +50,7 @@ export const DEFAULT_STATE = {
   providerId: 'deepseek',
   apiKeys: {},
   selectedModels: {},
+  detectedModels: {},
   reasoningEffort: 'medium',
   customConfig: {
     baseUrl: 'https://api.deepseek.com/v1',
@@ -105,14 +106,15 @@ export function loadState() {
     };
     const normalizedMode = modeMap[parsed.tutorMode] || parsed.tutorMode || 'free';
 
-    // Upgrade legacy gemini-2.0-flash override to active gemini-2.5-flash
+    // Clear known deprecated/EOL legacy model overrides so live /models auto-detect picks active ones
     const selectedModels = { ...(parsed.selectedModels || {}) };
-    if (selectedModels.gemini === 'gemini-2.0-flash') {
-      selectedModels.gemini = 'gemini-2.5-flash';
+    if (selectedModels.gemini === 'gemini-2.0-flash' || selectedModels.gemini === 'gemini-2.5-flash') {
+      delete selectedModels.gemini;
     }
-    if (selectedModels.nvidia === 'meta/llama-3.1-70b-instruct') {
-      selectedModels.nvidia = 'meta/llama-3.3-70b-instruct';
+    if (selectedModels.nvidia === 'meta/llama-3.1-70b-instruct' || selectedModels.nvidia === 'meta/llama-3.3-70b-instruct') {
+      delete selectedModels.nvidia;
     }
+    const detectedModels = { ...(parsed.detectedModels || {}) };
 
     const merged = {
       ...DEFAULT_STATE,
@@ -125,6 +127,7 @@ export function loadState() {
       settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
       customConfig: { ...DEFAULT_STATE.customConfig, ...(parsed.customConfig || {}) },
       selectedModels,
+      detectedModels,
       progress: {
         ...DEFAULT_PROGRESS,
         ...(parsed.progress || {}),

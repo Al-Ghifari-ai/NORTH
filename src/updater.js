@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.6.2.7';
+export const APP_VERSION = '0.6.2.8';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 
 function getTauriInvoke() {
@@ -14,9 +14,11 @@ function getTauriInvoke() {
 
 function isNewerVersion(latest, current) {
   const parse = (v) =>
-    (String(v || '')
-      .match(/\d+/g) || [])
-      .map(Number);
+    String(v || '')
+      .trim()
+      .replace(/^v/i, '')
+      .split('.')
+      .map((s) => parseInt(s.replace(/\D.*$/, ''), 10) || 0);
   const a = parse(latest);
   const b = parse(current);
   const len = Math.max(a.length, b.length);
@@ -35,13 +37,24 @@ export async function checkForUpdate() {
   }
 
   // Fallback for browser dev mode
+  let data = null;
   const res = await fetch(GITHUB_RELEASES_API, {
     headers: { Accept: 'application/vnd.github+json' },
   });
-  if (!res.ok) {
-    throw new Error(`Belum ada rilis terbaru (HTTP ${res.status})`);
+  if (res.ok) {
+    data = await res.json();
+  } else {
+    const listRes = await fetch('https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases?per_page=10', {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (listRes.ok) {
+      const list = await listRes.json();
+      data = Array.isArray(list) ? list.find((r) => !r.draft) : null;
+    }
+    if (!data) {
+      throw new Error(`Tidak dapat memeriksa rilis GitHub (HTTP ${res.status})`);
+    }
   }
-  const data = await res.json();
   const latestVersion = String(data.tag_name || '').replace(/^v/i, '');
   const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const ext = isMac ? '.dmg' : '.exe';

@@ -33,7 +33,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
-import { PROVIDERS, getProvider, callAI, testProviderConnection } from './providers.js';
+import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin } from './providers.js';
 import {
   buildTutorSystemPrompt,
   buildQuizSystemPrompt,
@@ -43,16 +43,18 @@ import { LANGUAGES, getLangCode, t } from './i18n.js';
 import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
+import ProvidersHub from './ProvidersHub.jsx';
 import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate } from './updater.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
 
 const PROVIDER_ROWS = [
   ['openai', 'claude', 'gemini'],
-  ['deepseek', 'openrouter', 'codex'],
-  ['mistral', 'nvidia', 'kimi'],
-  ['glm', 'ollama', 'lmstudio'],
-  ['custom'],
+  ['deepseek', 'openrouter', 'mistral'],
+  ['nvidia', 'kimi', 'glm'],
+  ['codex', 'claudecode', 'antigravity'],
+  ['opencode', 'commandcode', 'ollama'],
+  ['lmstudio', 'custom'],
 ];
 
 const DEFAULT_TOPICS = [
@@ -264,7 +266,10 @@ export default function App() {
   const [progressRange, setProgressRange] = useState('range7d');
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [connTesting, setConnTesting] = useState(false);
-  const [connStatus, setConnStatus] = useState(null); // { ok, msg } | null
+  const [connStatus, setConnStatus] = useState(null);
+  const [modelRefreshing, setModelRefreshing] = useState(false);
+  const [cliStatus, setCliStatus] = useState(null);
+  const [cliBusy, setCliBusy] = useState(false); // { ok, msg } | null
   const [editingAccount, setEditingAccount] = useState(false);
   const [acctNameDraft, setAcctNameDraft] = useState('');
   const [acctBioDraft, setAcctBioDraft] = useState('');
@@ -408,11 +413,20 @@ export default function App() {
 
   const activeProvider = getProvider(state.providerId);
   const activeApiKey = state.apiKeys[state.providerId] || '';
+  const detectedForProvider = state.detectedModels?.[state.providerId] || [];
+  const availableModels =
+    detectedForProvider.length > 0
+      ? detectedForProvider
+      : activeProvider.models && activeProvider.models.length > 0
+        ? activeProvider.models
+        : activeProvider.defaultModel
+          ? [activeProvider.defaultModel]
+          : [];
   const activeModel =
     state.selectedModels?.[state.providerId] ||
     (state.providerId === 'custom' || state.providerId === 'ollama' || state.providerId === 'lmstudio'
-      ? state.customConfig.model
-      : activeProvider.defaultModel);
+      ? state.customConfig.model || availableModels[0] || activeProvider.defaultModel
+      : availableModels[0] || activeProvider.defaultModel);
 
   const activeConv =
     state.conversations.find((c) => c.id === state.activeConversationId) ||
@@ -466,23 +480,149 @@ export default function App() {
     }, 540);
   }
 
+  function applyResolvedModels(providerId, workingModel, modelsList) {
+    const cleanList = Array.isArray(modelsList) ? modelsList.filter(Boolean) : [];
+    const chosen = workingModel || cleanList[0] || '';
+    updateState((prev) => {
+      const next = {
+        ...prev,
+        detectedModels: {
+          ...(prev.detectedModels || {}),
+          ...(cleanList.length > 0 ? { [providerId]: cleanList } : {}),
+        },
+        selectedModels: {
+          ...(prev.selectedModels || {}),
+          ...(chosen ? { [providerId]: chosen } : {}),
+        },
+      };
+      if (chosen && (providerId === 'custom' || providerId === 'ollama' || providerId === 'lmstudio')) {
+        next.customConfig = { ...prev.customConfig, model: chosen };
+      }
+      return next;
+    });
+  }
+
+  async function refreshCliStatus(kind) {
+    if (!kind) return;
+    setCliBusy(true);
+    try {
+      const res = await cliCheckStatus(kind);
+      setCliStatus({ kind, ...res });
+      if (res.loggedIn && res.models?.length > 0) {
+        const pid = kind;
+        const cur = state.selectedModels?.[pid];
+        applyResolvedModels(pid, cur && res.models.includes(cur) ? cur : res.models[0], res.models);
+      }
+    } catch (err) {
+      const msg = typeof err === 'string' ? err : err?.message || 'Gagal memeriksa CLI';
+      setCliStatus({ kind, installed: false, loggedIn: false, models: [], message: msg });
+    } finally {
+      setCliBusy(false);
+    }
+  }
+
+  async function handleCliLogin(kind) {
+    if (cliBusy) return;
+    setCliBusy(true);
+    setConnStatus(null);
+    try {
+      const msg = await cliStartLogin(kind);
+      setConnStatus({ ok: true, msg });
+      await refreshCliStatus(kind);
+    } catch (err) {
+      const msg = typeof err === 'string' ? err : err?.message || 'Login CLI gagal';
+      setConnStatus({ ok: false, msg });
+    } finally {
+      setCliBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const prov = getProvider(state.providerId);
+    if (state.screen === 'provider' && prov.type === 'cli') {
+      refreshCliStatus(prov.cliKind);
+    } else {
+      setCliStatus(null);
+    }
+  }, [state.screen, state.providerId]);
+
   async function handleTestConnection() {
     if (connTesting) return;
     setConnTesting(true);
     setConnStatus(null);
     try {
-      await testProviderConnection({
+      const result = await testProviderConnection({
         providerId: state.providerId,
         apiKey: activeApiKey,
         customConfig: state.customConfig,
-        modelOverride: activeModel,
+        modelOverride:
+          state.providerId === 'custom' || state.providerId === 'ollama' || state.providerId === 'lmstudio'
+            ? state.customConfig.model
+            : activeModel,
       });
-      setConnStatus({ ok: true, msg: t(lang, 'connSuccess') });
+      applyResolvedModels(state.providerId, result.model, result.models);
+      const count = result.models?.length || 1;
+      setConnStatus({
+        ok: true,
+        msg: `${t(lang, 'connSuccess')} · ${count} model · ${result.model}`,
+      });
     } catch (err) {
       setConnStatus({ ok: false, msg: err?.message || t(lang, 'connFailed') });
     } finally {
       setConnTesting(false);
     }
+  }
+
+  async function handleRefreshModels() {
+    if (modelRefreshing) return;
+    setModelRefreshing(true);
+    try {
+      const models = await fetchAvailableModels({
+        providerId: state.providerId,
+        apiKey: activeApiKey,
+        customConfig: state.customConfig,
+        timeoutMs: 12000,
+      });
+      if (models.length > 0) {
+        const keepCurrent = activeModel && models.includes(activeModel) ? activeModel : models[0];
+        applyResolvedModels(state.providerId, keepCurrent, models);
+      }
+    } catch (err) {
+      setConnStatus({ ok: false, msg: err?.message || t(lang, 'connFailed') });
+    } finally {
+      setModelRefreshing(false);
+    }
+  }
+
+  async function handleContinueProvider() {
+    const pid = state.providerId;
+    const isLocalOrCustom = pid === 'custom' || pid === 'ollama' || pid === 'lmstudio';
+    const hasKeyOrUrl = activeProvider.type === 'cli' ? true : isLocalOrCustom ? Boolean(state.customConfig.baseUrl?.trim()) : Boolean(activeApiKey.trim());
+    if (hasKeyOrUrl && (!state.detectedModels?.[pid] || state.detectedModels[pid].length === 0)) {
+      setConnTesting(true);
+      try {
+        const models = await fetchAvailableModels({
+          providerId: pid,
+          apiKey: activeApiKey,
+          customConfig: state.customConfig,
+          timeoutMs: 6000,
+        });
+        if (models.length > 0) {
+          const userModel = isLocalOrCustom ? state.customConfig.model?.trim() : activeModel;
+          const chosen = userModel && models.includes(userModel) ? userModel : models[0];
+          applyResolvedModels(pid, chosen, models);
+        }
+      } catch {
+        // Non-blocking: let user proceed even if /models is slow or restricted
+      } finally {
+        setConnTesting(false);
+      }
+    }
+    updateState((prev) => ({
+      ...prev,
+      hasOnboarded: true,
+      screen: prev.hasOnboarded ? 'app' : 'onboarding',
+    }));
   }
 
   function handleNewChat(initialTopic = null) {
@@ -570,6 +710,7 @@ export default function App() {
           apiKey: activeApiKey,
           customConfig: state.customConfig,
           modelOverride: activeModel,
+          onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
           effort: 'low',
           maxTokens: 700,
           timeoutMs: 25000,
@@ -656,6 +797,7 @@ export default function App() {
         apiKey: activeApiKey,
         customConfig: state.customConfig,
         modelOverride: activeModel,
+        onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
         effort: state.reasoningEffort,
         systemPrompt: buildTutorSystemPrompt(
           state.profile,
@@ -822,8 +964,9 @@ export default function App() {
         showToast(`${t(lang, 'upToDateMsg')} (v${APP_VERSION})`);
       }
     } catch (err) {
-      setUpdateStatusMsg(err?.message || 'Gagal memeriksa pembaruan');
-      showToast('Gagal memeriksa pembaruan');
+      const errText = typeof err === 'string' ? err : err?.message || 'Gagal memeriksa pembaruan';
+      setUpdateStatusMsg(errText);
+      showToast(errText);
     } finally {
       setUpdateChecking(false);
     }
@@ -1003,22 +1146,79 @@ export default function App() {
           <div className="provider-divider" />
 
           <div className="provider-input-stack">
-            <input
-              type="password"
-              className="provider-pill-input"
-              placeholder={
-                activeProvider.needsKey
-                  ? `${t(lang, 'pasteApiKey')} ${activeProvider.name}...`
-                  : t(lang, 'optionalLocal')
-              }
-              value={activeApiKey}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  apiKeys: { ...prev.apiKeys, [prev.providerId]: e.target.value },
-                }))
-              }
-            />
+            {activeProvider.type === 'cli' && (
+              <div className="provider-cli-box">
+                <div className="provider-cli-head">
+                  <span className="provider-cli-badge">
+                    {activeProvider.planLabel || activeProvider.name}
+                  </span>
+                  <span className={`provider-cli-dot ${cliStatus?.loggedIn ? 'ok' : ''}`}>
+                    {cliBusy
+                      ? 'Memeriksa...'
+                      : cliStatus?.loggedIn
+                        ? 'Terhubung'
+                        : cliStatus?.installed
+                          ? 'Belum Login'
+                          : 'CLI Belum Terinstal'}
+                  </span>
+                </div>
+                <p className="provider-cli-desc">
+                  {cliStatus?.message ||
+                    'Login resmi via browser tanpa API key dan tanpa jendela terminal.'}
+                </p>
+                <div className="provider-cli-actions">
+                  {cliStatus?.installed ? (
+                    <button
+                      type="button"
+                      className="provider-cli-btn primary"
+                      disabled={cliBusy}
+                      onClick={() => handleCliLogin(activeProvider.cliKind)}
+                    >
+                      {cliBusy
+                        ? 'Membuka browser...'
+                        : cliStatus?.loggedIn
+                          ? 'Login Ulang Akun'
+                          : 'Hubungkan Akun (Browser)'}
+                    </button>
+                  ) : (
+                    <a
+                      href={activeProvider.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="provider-cli-btn primary"
+                    >
+                      Unduh CLI Resmi ↗
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    className="provider-cli-btn"
+                    disabled={cliBusy}
+                    onClick={() => refreshCliStatus(activeProvider.cliKind)}
+                  >
+                    Cek Ulang
+                  </button>
+                </div>
+              </div>
+            )}
+            {activeProvider.type !== 'cli' && (
+              <input
+                type="password"
+                className="provider-pill-input"
+                placeholder={
+                  activeProvider.needsKey
+                    ? `${t(lang, 'pasteApiKey')} ${activeProvider.name}...`
+                    : t(lang, 'optionalLocal')
+                }
+                value={activeApiKey}
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    apiKeys: { ...prev.apiKeys, [prev.providerId]: e.target.value },
+                  }))
+                }
+              />
+            )}
             {showEndpointFields && (
               <>
                 <input
@@ -1036,16 +1236,30 @@ export default function App() {
                 <input
                   type="text"
                   className="provider-pill-input"
-                  placeholder={`Nama model (${activeProvider.defaultModel})`}
+                  placeholder="Model (kosongkan untuk deteksi otomatis)"
                   value={state.customConfig.model}
                   onChange={(e) =>
                     updateState((prev) => ({
                       ...prev,
                       customConfig: { ...prev.customConfig, model: e.target.value },
+                      selectedModels: { ...prev.selectedModels, [prev.providerId]: e.target.value },
                     }))
                   }
                 />
               </>
+            )}
+            {detectedForProvider.length > 0 && (
+              <select
+                className="provider-pill-input provider-model-select"
+                value={activeModel || detectedForProvider[0]}
+                onChange={(e) => applyResolvedModels(state.providerId, e.target.value, detectedForProvider)}
+              >
+                {detectedForProvider.map((mName) => (
+                  <option key={mName} value={mName}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
 
@@ -1067,14 +1281,9 @@ export default function App() {
             <button
               type="button"
               className="provider-continue-btn"
-              onClick={() =>
-              updateState((prev) => ({
-                ...prev,
-                hasOnboarded: true,
-                screen: prev.hasOnboarded ? 'app' : 'onboarding',
-              }))
-            }
-          >
+              disabled={connTesting}
+              onClick={handleContinueProvider}
+            >
             {t(lang, 'continueBtn')}
             </button>
           </div>
@@ -1388,14 +1597,26 @@ export default function App() {
               <>
                 <h3 className="settings-panel-title">{t(lang, 'providerTitle')}</h3>
                 <p className="settings-panel-sub">
-                  {activeProvider.name} · <strong>{activeModel}</strong>
+                  {activeProvider.name} · <strong>{activeModel || 'Auto'}</strong>
+                  {detectedForProvider.length > 0 ? ` (${detectedForProvider.length} model)` : ''}
                 </p>
+                <div className="settings-row">
+                  <span>Deteksi model otomatis</span>
+                  <button
+                    type="button"
+                    className="btn-glass-sm"
+                    disabled={modelRefreshing}
+                    onClick={handleRefreshModels}
+                  >
+                    {modelRefreshing ? '...' : 'Refresh Model'}
+                  </button>
+                </div>
                 <div className="settings-row">
                   <span>{t(lang, 'changeProviderLabel')}</span>
                   <button
                     type="button"
                     className="btn-dark-solid"
-                    onClick={() => updateState({ screen: 'provider' })}
+                    onClick={() => updateState({ screen: 'app', activeTab: 'providers' })}
                   >
                     {t(lang, 'openProviderBtn')}
                   </button>
@@ -1487,7 +1708,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.7</span>
+                  <span className="settings-pill-badge">v0.6.2.8</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -1562,6 +1783,8 @@ export default function App() {
   const topbarTitle =
     state.activeTab === 'progress'
       ? t(lang, 'topbarProgress')
+      : state.activeTab === 'providers'
+        ? `NORTH — ${t(lang, 'providerTitle')}`
       : state.activeTab === 'account'
         ? t(lang, 'topbarAccount')
       : state.activeTab === 'profile'
@@ -1706,9 +1929,9 @@ export default function App() {
         <div className="sidebar-bottom">
           <button
             type="button"
-            className="sidebar-nav-item"
+            className={`sidebar-nav-item ${state.activeTab === 'providers' ? 'active' : ''}`}
             title={t(lang, 'providerTitle')}
-            onClick={() => updateState({ screen: 'provider' })}
+            onClick={() => updateState({ activeTab: 'providers' })}
           >
             <Cpu size={17} />
             {!collapsed && <span>{t(lang, 'providerTitle')}</span>}
@@ -1874,23 +2097,33 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="dropdown-section-label">{t(lang, 'modelLabel')}</div>
-                    {(activeProvider.models || [activeProvider.defaultModel]).map((mName) => (
+                    <div className="dropdown-section-label dropdown-section-row">
+                      <span>{t(lang, 'modelLabel')}</span>
                       <button
-                        key={mName}
                         type="button"
-                        className={`dropdown-item ${activeModel === mName ? 'active' : ''}`}
-                        onClick={() =>
-                          updateState((prev) => ({
-                            ...prev,
-                            selectedModels: { ...prev.selectedModels, [prev.providerId]: mName },
-                          }))
-                        }
+                        className="dropdown-refresh-btn"
+                        disabled={modelRefreshing}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRefreshModels();
+                        }}
                       >
-                        <span>{mName}</span>
-                        {activeModel === mName && <Check size={14} />}
+                        {modelRefreshing ? '...' : '↻ Auto'}
                       </button>
-                    ))}
+                    </div>
+                    <div className="dropdown-models-scroll">
+                      {availableModels.map((mName) => (
+                        <button
+                          key={mName}
+                          type="button"
+                          className={`dropdown-item ${activeModel === mName ? 'active' : ''}`}
+                          onClick={() => applyResolvedModels(state.providerId, mName, detectedForProvider)}
+                        >
+                          <span className="dropdown-model-name">{mName}</span>
+                          {activeModel === mName && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
 
                     <div className="dropdown-section-label">{t(lang, 'modeLabel')}</div>
                     {TUTOR_MODES.map((m) => (
@@ -2210,6 +2443,18 @@ export default function App() {
           </div>
         )}
 
+        {/* TAB: IN-APP AI PROVIDERS & LIVE PACKAGE USAGE */}
+        {state.activeTab === 'providers' && (
+          <ProvidersHub
+            state={state}
+            activeProvider={activeProvider}
+            activeModel={activeModel}
+            updateState={updateState}
+            applyResolvedModels={applyResolvedModels}
+            showToast={showToast}
+          />
+        )}
+
         {/* TAB: MY ACCOUNT (REFINED EDITORIAL PROFILE + PHOTO UPLOAD) */}
         {state.activeTab === 'account' && (
           <div className="progress-scroll-area">
@@ -2436,7 +2681,7 @@ export default function App() {
                   <button
                     type="button"
                     className="btn-white-outline"
-                    onClick={() => updateState({ screen: 'provider' })}
+                    onClick={() => updateState({ activeTab: 'providers' })}
                   >
                     {t(lang, 'changeBtn')}
                   </button>
