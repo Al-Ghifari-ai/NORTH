@@ -3,6 +3,7 @@
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -193,7 +194,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 1: GitHub REST API /releases/latest
     if let Ok(res) = client
         .get(GITHUB_RELEASES_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -209,7 +210,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 2: GitHub REST API /releases?per_page=10 (handles prereleases or untagged latest)
     if let Ok(res) = client
         .get(GITHUB_RELEASES_LIST_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .send()
@@ -227,7 +228,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
     // Tier 3: Web redirect fallback (no GitHub API rate-limit!)
     let web_res = client
         .get(GITHUB_RELEASES_WEB_LATEST)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
         .send()
         .await
         .map_err(|e| format!("Tidak dapat menghubungi GitHub (periksa koneksi internet): {e}"))?;
@@ -300,7 +301,7 @@ async fn download_and_install_update(
 
     let res = client
         .get(&download_url)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.9.1")
         .send()
         .await
         .map_err(|e| format!("Gagal mengunduh pembaruan: {e}"))?;
@@ -969,16 +970,48 @@ async fn cli_check_status(cli_kind: String, passive: Option<bool>) -> Result<Cli
     .map_err(|e| format!("Gagal memeriksa status CLI: {e}"))?
 }
 
-fn run_cli_login_with_browser(bin: &str, args: &[String]) -> Result<(bool, String), String> {
+static ACTIVE_LOGIN_STDIN: OnceLock<Mutex<HashMap<String, std::process::ChildStdin>>> = OnceLock::new();
+
+fn active_login_stdin_map() -> &'static Mutex<HashMap<String, std::process::ChildStdin>> {
+    ACTIVE_LOGIN_STDIN.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[command]
+async fn cli_submit_login_code(cli_kind: String, code: String) -> Result<String, String> {
+    let kind = cli_kind.trim().to_lowercase();
+    let trimmed = code.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Kode verifikasi kosong.".to_string());
+    }
+    let mut guard = active_login_stdin_map()
+        .lock()
+        .map_err(|_| "Gagal mengakses sesi login aktif.".to_string())?;
+    let Some(stdin) = guard.get_mut(&kind) else {
+        return Err("Tidak ada proses login yang sedang menunggu kode. Klik Hubungkan terlebih dahulu.".to_string());
+    };
+    stdin
+        .write_all(format!("{trimmed}\n").as_bytes())
+        .and_then(|_| stdin.flush())
+        .map_err(|e| format!("Gagal mengirim kode ke CLI: {e}"))?;
+    Ok("Kode dikirim ke proses login.".to_string())
+}
+
+fn run_cli_login_with_browser(kind: &str, bin: &str, args: &[String]) -> Result<(bool, String), String> {
     use std::io::{BufRead, BufReader};
     use std::sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc,
     };
 
-    let mut child = build_silent_command_opts(bin, args, false, false)
+    let mut child = build_silent_command_opts(bin, args, true, false)
         .spawn()
         .map_err(|e| format!("Gagal menjalankan proses login: {e}"))?;
+
+    if let Some(stdin) = child.stdin.take() {
+        if let Ok(mut map) = active_login_stdin_map().lock() {
+            map.insert(kind.to_string(), stdin);
+        }
+    }
 
     let opened_browser = Arc::new(AtomicBool::new(false));
     let collected = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -1023,7 +1056,7 @@ fn run_cli_login_with_browser(bin: &str, args: &[String]) -> Result<(bool, Strin
         })
     });
 
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let deadline = std::time::Instant::now() + Duration::from_secs(180);
     let mut exit_ok = false;
     loop {
         match child.try_wait() {
@@ -1035,16 +1068,25 @@ fn run_cli_login_with_browser(bin: &str, args: &[String]) -> Result<(bool, Strin
                 if std::time::Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err("Waktu login habis (120 detik). Selesaikan login di browser lalu coba lagi.".to_string());
+                    if let Ok(mut map) = active_login_stdin_map().lock() {
+                        map.remove(kind);
+                    }
+                    return Err("Waktu login habis (180 detik). Selesaikan login di browser lalu coba lagi.".to_string());
                 }
                 std::thread::sleep(Duration::from_millis(200));
             }
             Err(e) => {
+                if let Ok(mut map) = active_login_stdin_map().lock() {
+                    map.remove(kind);
+                }
                 return Err(format!("Gagal memantau proses login: {e}"));
             }
         }
     }
 
+    if let Ok(mut map) = active_login_stdin_map().lock() {
+        map.remove(kind);
+    }
     if let Some(h) = stdout_handle {
         let _ = h.join();
     }
@@ -1074,11 +1116,11 @@ async fn cli_login(cli_kind: String) -> Result<String, String> {
             _ => vec!["login".to_string()],
         };
 
-        let (mut ok, mut detail) = run_cli_login_with_browser(&bin, &primary_args)?;
+        let (mut ok, mut detail) = run_cli_login_with_browser(&kind, &bin, &primary_args)?;
 
         if !ok && kind == "claudecode" {
             // Fallback for older Claude Code builds without `--claudeai` flag
-            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&bin, &["auth".to_string(), "login".to_string()]) {
+            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&kind, &bin, &["auth".to_string(), "login".to_string()]) {
                 if alt_ok || !alt_detail.is_empty() {
                     ok = alt_ok;
                     if !alt_detail.is_empty() {
@@ -1088,7 +1130,7 @@ async fn cli_login(cli_kind: String) -> Result<String, String> {
             }
         } else if !ok && kind == "antigravity" {
             // Fallback for Antigravity builds that use `agy login`
-            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&bin, &["login".to_string()]) {
+            if let Ok((alt_ok, alt_detail)) = run_cli_login_with_browser(&kind, &bin, &["login".to_string()]) {
                 if alt_ok {
                     ok = true;
                     detail = alt_detail;
@@ -1256,66 +1298,108 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                 Ok(reply)
             }
             _ => {
-                // OpenAI Codex CLI headless (`codex exec --ephemeral --skip-git-repo-check -s read-only -o <tmp> -`)
-                let tmp_file = std::env::temp_dir().join(format!(
-                    "north-codex-reply-{}.txt",
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis())
-                        .unwrap_or(0)
-                ));
-
-                let mut args: Vec<String> = vec![
-                    "exec".to_string(),
-                    "--ephemeral".to_string(),
-                    "--skip-git-repo-check".to_string(),
-                    "-s".to_string(),
-                    "read-only".to_string(),
-                    "-o".to_string(),
-                    tmp_file.to_string_lossy().to_string(),
-                ];
-                if !chosen_model.is_empty() {
-                    args.push("-m".to_string());
-                    args.push(chosen_model);
-                }
-                args.push("-".to_string());
-
-                let mut child = build_silent_command_opts(&bin, &args, true, true)
-                    .spawn()
-                    .map_err(|e| format!("Gagal menjalankan Codex CLI: {e}"))?;
-
-                if let Some(mut stdin) = child.stdin.take() {
-                    let _ = stdin.write_all(prompt.as_bytes());
-                }
-
-                let out = child
-                    .wait_with_output()
-                    .map_err(|e| format!("Gagal membaca hasil Codex CLI: {e}"))?;
-
-                let file_reply = fs::read_to_string(&tmp_file).unwrap_or_default();
-                let _ = fs::remove_file(&tmp_file);
-
-                if !out.status.success() && file_reply.trim().is_empty() {
-                    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                    return Err(format!(
-                        "Codex CLI: {}",
-                        if err.is_empty() {
-                            "Permintaan gagal. Pastikan sudah login akun ChatGPT/Codex.".to_string()
-                        } else {
-                            err.chars().take(260).collect::<String>()
-                        }
-                    ));
-                }
-
-                let reply = if !file_reply.trim().is_empty() {
-                    file_reply.trim().to_string()
+                // OpenAI Codex CLI headless with resilient fallbacks across Codex v0.x builds
+                let configured_model = read_codex_configured_model().unwrap_or_default();
+                let requested_model = if chosen_model.is_empty() || chosen_model == configured_model {
+                    None
                 } else {
-                    String::from_utf8_lossy(&out.stdout).trim().to_string()
+                    Some(chosen_model.clone())
                 };
 
-                if reply.is_empty() {
-                    return Err("Codex CLI tidak mengembalikan teks jawaban.".to_string());
+                let run_codex_once = |model_arg: Option<&str>, use_ephemeral: bool| -> Result<String, String> {
+                    let tmp_file = std::env::temp_dir().join(format!(
+                        "north-codex-reply-{}.txt",
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_nanos())
+                            .unwrap_or(0)
+                    ));
+                    let mut args: Vec<String> = vec!["exec".to_string()];
+                    if use_ephemeral {
+                        args.push("--ephemeral".to_string());
+                    }
+                    args.push("--skip-git-repo-check".to_string());
+                    args.push("-s".to_string());
+                    args.push("read-only".to_string());
+                    args.push("-o".to_string());
+                    args.push(tmp_file.to_string_lossy().to_string());
+                    if let Some(m) = model_arg {
+                        if !m.trim().is_empty() {
+                            args.push("-m".to_string());
+                            args.push(m.trim().to_string());
+                        }
+                    }
+                    args.push("-".to_string());
+
+                    let mut cmd = build_silent_command_opts(&bin, &args, true, true);
+                    // Run in temp dir so Codex never gets confused by read-only app install dir
+                    cmd.current_dir(std::env::temp_dir());
+
+                    let mut child = cmd
+                        .spawn()
+                        .map_err(|e| format!("Gagal menjalankan Codex CLI: {e}"))?;
+
+                    if let Some(mut stdin) = child.stdin.take() {
+                        let _ = stdin.write_all(prompt.as_bytes());
+                    }
+
+                    let out = child
+                        .wait_with_output()
+                        .map_err(|e| format!("Gagal membaca hasil Codex CLI: {e}"))?;
+
+                    let file_reply = fs::read_to_string(&tmp_file).unwrap_or_default();
+                    let _ = fs::remove_file(&tmp_file);
+
+                    let stdout_reply = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    let reply = if !file_reply.trim().is_empty() {
+                        file_reply.trim().to_string()
+                    } else {
+                        stdout_reply
+                    };
+
+                    if !reply.is_empty() && (out.status.success() || !file_reply.trim().is_empty()) {
+                        return Ok(reply);
+                    }
+
+                    let raw_err = strip_ansi(&String::from_utf8_lossy(&out.stderr));
+                    // Pick the LAST meaningful error lines (skipping the Codex startup header banner)
+                    let tail_lines: Vec<&str> = raw_err
+                        .lines()
+                        .map(|l| l.trim())
+                        .filter(|l| {
+                            !l.is_empty()
+                                && !l.starts_with("--------")
+                                && !l.starts_with("OpenAI Codex ")
+                                && !l.starts_with("workdir:")
+                                && !l.starts_with("model:")
+                                && !l.starts_with("provider:")
+                                && !l.starts_with("approval:")
+                                && !l.starts_with("sandbox:")
+                                && !l.starts_with("reasoning ")
+                                && !l.starts_with("session id:")
+                        })
+                        .collect();
+                    let err_msg = if !tail_lines.is_empty() {
+                        tail_lines.iter().rev().take(3).rev().copied().collect::<Vec<_>>().join(" · ")
+                    } else {
+                        raw_err.trim().chars().take(240).collect::<String>()
+                    };
+                    Err(if err_msg.is_empty() {
+                        "Permintaan gagal. Pastikan sudah login akun ChatGPT/Codex.".to_string()
+                    } else {
+                        err_msg.chars().take(260).collect::<String>()
+                    })
+                };
+
+                let mut res = run_codex_once(requested_model.as_deref(), true);
+                if res.is_err() && requested_model.is_some() {
+                    res = run_codex_once(None, true);
                 }
+                if res.is_err() {
+                    res = run_codex_once(None, false);
+                }
+
+                let reply = res.map_err(|e| format!("Codex CLI: {e}"))?;
                 Ok(reply)
             }
         }
@@ -1639,6 +1723,7 @@ fn main() {
             download_and_install_update,
             cli_check_status,
             cli_login,
+            cli_submit_login_code,
             cli_chat,
             cli_get_usage
         ])

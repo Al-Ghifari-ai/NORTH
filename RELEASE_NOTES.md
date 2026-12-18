@@ -1,24 +1,22 @@
-# NORTH v0.6.2.9
+# NORTH v0.6.2.9.1
 
-Apple-inspired Liquid Glass UI redesign, playful sidebar animations, custom local backgrounds, inline explanation + quiz, and hardened Windows & macOS CLI stability for **NORTH — Personal AI Learning Platform**.
+Native 8K separated Welcome Hero, Welcome language selector, crystal-clear Dark Mode Liquid Glass, full 10-language localization, Antigravity OAuth code paste, and Codex CLI chat/test fixes for **NORTH — Personal AI Learning Platform** (Windows x64 & macOS Apple Silicon).
 
-## ✨ What's New in v0.6.2.9
+## ✨ What's New in v0.6.2.9.1
 
-- **Liquid Glass UI System (Light + Dark Mode Parity)**: Upgraded cards, sidebar, floating composer, user bubbles, `+ Chat baru`, quiz cards, and action pills with refractive Liquid Glass (`blur(28px) saturate(210%)`, layered specular rim highlights, and fluid spring hover sheen) in both Light Mode and smoked-sapphire Dark Mode.
-- **Unified Glass Chat & Controls**: Replaced jarring solid-black user bubbles, `+ Chat baru`, and primary action buttons in Light Mode with luminous frosted-white glass matching NORTH's sky-and-glass design, alongside cohesive smoked-obsidian glass styling in Dark Mode.
-- **Bespoke Akun Saya & Profil Belajar Redesign**: Replaced the generic avatar square and list layout with an editorial **Alpine Studio Passport** (custom geometric mountain medallion with direct click-to-upload photo & Explorer rank) and a **Learning Blueprint** studio view.
-- **Custom Local Background Image**: Added a local image uploader and one-click reset inside **Pengaturan → Tampilan** so you can personalize NORTH's workspace wallpaper with any photo from your device.
-- **Playful Sidebar Animations & Smart `+ Chat baru`**: Added springy icon bounce and smooth tab-entrance animations across Profil Belajar, Progres, Saved Materials, Akun Saya, and Penyedia AI; clicking `+` / `Chat baru` from another tab now returns to your active chat first, and clicking again starts a fresh chat.
-- **Explanation + Interactive Quiz in One Turn**: Asking NORTH to learn a topic now delivers the structured explanation first and renders an interactive multiple-choice quiz right below it in the same response.
-- **Hardened Windows & macOS CLI Detection (Zero Terminal Popups)**: Full Windows PE32/PE64 (`MZ` + `PE\0\0`) binary validation, macOS executable-bit & NVM/Volta/Bun path discovery, 100% passive zero-subprocess startup checks, and automatic silent browser OAuth launch (`claude auth login --claudeai`, `agy acp --login`).
-- **Updated Documentation**: Refreshed `README.md` for `v0.6.2.9`.
+- **Native 8K Separated Welcome Screen (`7680×4320`) + Language Picker**: Replaced the flattened welcome image with untouched byte-for-byte 8K background (`north_background_only_8k.png`) and transparent 8K typography overlay (`north_typography_8k.png`) with smooth rise-in and luminous glow animation, plus a bottom-right Liquid Glass language switcher right on the Welcome screen.
+- **Fixed Codex CLI Chat & Connection Test**: Added resilient `codex exec` fallbacks (running in temp working directory, auto-falling back to configured default model and non-ephemeral mode) and real tail error extraction so Codex works cleanly for both **Test Connection** and live chat.
+- **Antigravity Browser OAuth Code Input + Custom Liquid Glass Model Picker**: Added an inline verification code paste box (`cli_submit_login_code`) when connecting CLI packages that display a browser code, replaced native OS `<select>` dropdowns with a custom animated Liquid Glass model selector, and expanded Antigravity model variants (`low` / `medium` / `high`).
+- **Full 10-Language Localization**: Translated **AI Providers & Usage**, **Learning Compass**, explorer ranks, and background controls across all 10 supported languages (Indonesian, English, Japanese, Korean, Chinese, Spanish, French, German, Arabic, Portuguese) with zero mixed-language labels.
+- **Crystal-Clear Obsidian Liquid Glass in Dark Mode**: Removed the muddy dark-slate haze on Dark Mode cards and background overlay so Dark Mode matches Light Mode's crisp, luminous Liquid Glass clarity.
+- **Updated Documentation**: Refreshed `README.md` for `v0.6.2.9.1`.
 
 ## 📥 Downloads
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (x64)** | `NORTH-0.6.2.9-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.9-macos-apple-silicon.dmg` | DMG installer |
+| **Windows 10/11 (x64)** | `NORTH-0.6.2.9.1-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.9.1-macos-apple-silicon.dmg` | DMG installer |
 
 > **macOS Note:** CI builds are currently unsigned. If macOS Gatekeeper blocks the first launch, run:
 > ```bash
@@ -27,4 +25,4 @@ Apple-inspired Liquid Glass UI redesign, playful sidebar animations, custom loca
 > or open it via **System Settings → Privacy & Security → Open Anyway**.
 
 ## 🔄 Auto-Update
-Existing **NORTH v0.6.2.7 / v0.6.2.8** users will automatically receive an in-app update notification once this release is published.
+Existing **NORTH v0.6.2.8 / v0.6.2.9** users will automatically receive an in-app update notification once this release is published.

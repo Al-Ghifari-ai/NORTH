@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { t } from './i18n.js';
 import {
   Check,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   getProvider,
   cliGetUsage,
   cliStartLogin,
+  cliSubmitLoginCode,
   testProviderConnection,
   fetchAvailableModels,
 } from './providers.js';
@@ -74,7 +76,59 @@ function QuotaRing({ percent, connected, loading }) {
   );
 }
 
+
+function GlassModelSelect({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className={`glass-select ${open ? 'is-open' : ''}`}>
+      <button
+        type="button"
+        className="glass-select-trigger"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="glass-select-val">{value || options[0] || '-'}</span>
+        <ChevronDown size={15} className={`glass-select-chev ${open ? 'open' : ''}`} />
+      </button>
+      {open && (
+        <div className="glass-select-menu anim-panel-playful">
+          {options.map((opt) => {
+            const active = opt === value;
+            return (
+              <button
+                key={opt}
+                type="button"
+                className={`glass-select-opt ${active ? 'active' : ''}`}
+                onClick={() => {
+                  onChange(opt);
+                  setOpen(false);
+                }}
+              >
+                <span>{opt}</span>
+                {active && <Check size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ProvidersHub({
+  lang = 'id',
   state,
   activeProvider,
   activeModel,
@@ -91,6 +145,8 @@ export default function ProvidersHub({
   );
   const [rowStatus, setRowStatus] = useState({});
   const [busyRow, setBusyRow] = useState({});
+  const [codeDraftMap, setCodeDraftMap] = useState({});
+  const [codeBusyMap, setCodeBusyMap] = useState({});
 
   // API Key / Router editor state
   const [editingApiId, setEditingApiId] = useState(
@@ -147,8 +203,25 @@ export default function ProvidersHub({
     refreshAllUsage();
   }, []);
 
+  async function handleSubmitLoginCode(cliKind) {
+    const code = (codeDraftMap[cliKind] || '').trim();
+    if (!code || codeBusyMap[cliKind]) return;
+    setCodeBusyMap((prev) => ({ ...prev, [cliKind]: true }));
+    try {
+      await cliSubmitLoginCode(cliKind, code);
+      setCodeDraftMap((prev) => ({ ...prev, [cliKind]: '' }));
+      setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: true, msg: t(lang, 'phCodeSent') } }));
+    } catch (err) {
+      const msg = typeof err === 'string' ? err : err?.message || 'Gagal mengirim kode';
+      setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: false, msg } }));
+    } finally {
+      setCodeBusyMap((prev) => ({ ...prev, [cliKind]: false }));
+    }
+  }
+
   async function handleConnectCli(cliKind) {
     if (busyRow[cliKind]) return;
+    setExpandedCli(cliKind);
     setBusyRow((prev) => ({ ...prev, [cliKind]: 'login' }));
     setRowStatus((prev) => ({ ...prev, [cliKind]: null }));
     try {
@@ -255,13 +328,13 @@ export default function ProvidersHub({
             <div className="ph-active-chip">
               <span className="ph-live-dot" />
               <span>
-                Aktif: <strong>{activeProvider.name}</strong>
+                {t(lang, 'phActive')}: <strong>{activeProvider.name}</strong>
                 {activeModel ? ` · ${activeModel}` : ''}
               </span>
             </div>
-            <h2 className="ph-title">Penyedia AI & Penggunaan</h2>
+            <h2 className="ph-title">{t(lang, 'phTitle')}</h2>
             <p className="ph-sub">
-              Pantau kuota paket langganan CLI secara senyap atau kelola koneksi API key & router lokal.
+              {t(lang, 'phSub')}
             </p>
           </div>
           <button
@@ -271,7 +344,7 @@ export default function ProvidersHub({
             onClick={refreshAllUsage}
           >
             <RefreshCw size={14} className={refreshingAll ? 'spin-icon' : ''} />
-            <span>{refreshingAll ? 'Memeriksa...' : 'Segarkan'}</span>
+            <span>{refreshingAll ? t(lang, 'phChecking') : t(lang, 'phRefresh')}</span>
           </button>
         </div>
 
@@ -284,7 +357,7 @@ export default function ProvidersHub({
             onClick={() => setSection('cli')}
           >
             <Sparkles size={14} />
-            <span>Paket CLI & Usage</span>
+            <span>{t(lang, 'phCliTab')}</span>
           </button>
           <button
             type="button"
@@ -292,7 +365,7 @@ export default function ProvidersHub({
             onClick={() => setSection('api')}
           >
             <Zap size={14} />
-            <span>API Key & Router</span>
+            <span>{t(lang, 'phApiTab')}</span>
           </button>
         </div>
 
@@ -333,16 +406,26 @@ export default function ProvidersHub({
                       <div className="ph-row-title-line">
                         <span className="ph-row-name">{prov.name}</span>
                         <span className="ph-row-plan">{prov.planLabel}</span>
-                        {isActive && <span className="ph-active-tag">Aktif</span>}
+                        {isActive && <span className="ph-active-tag">{t(lang, 'phActive')}</span>}
                       </div>
 
                       <div className="ph-row-headline">
                         {isLoading
-                          ? 'Memeriksa status & penggunaan...'
-                          : info?.headline || 'Menunggu pemeriksaan...'}
+                          ? t(lang, 'phChecking')
+                          : !isInstalled
+                            ? t(lang, 'phNotInstalled')
+                            : !isConnected
+                              ? t(lang, 'phNotLoggedIn')
+                              : info?.headline || t(lang, 'phActive')}
                       </div>
-                      {!isLoading && info?.detail && (
-                        <div className="ph-row-detail">{info.detail}</div>
+                      {!isLoading && (
+                        <div className="ph-row-detail">
+                          {!isInstalled
+                            ? t(lang, 'phInstallHint')
+                            : !isConnected
+                              ? t(lang, 'phClickConnectHint')
+                              : info?.detail || ''}
+                        </div>
                       )}
 
                       {typeof pct === 'number' && !Number.isNaN(pct) && (
@@ -363,7 +446,7 @@ export default function ProvidersHub({
                           rel="noreferrer"
                           className="ph-pill-btn subtle"
                         >
-                          <span>Unduh</span>
+                          <span>{t(lang, 'phDownload')}</span>
                           <ExternalLink size={12} />
                         </a>
                       ) : !isConnected ? (
@@ -373,7 +456,7 @@ export default function ProvidersHub({
                           disabled={Boolean(busy)}
                           onClick={() => handleConnectCli(prov.cliKind)}
                         >
-                          {busy === 'login' ? 'Browser...' : 'Hubungkan'}
+                          {busy === 'login' ? t(lang, 'phConnecting') : t(lang, 'phConnect')}
                         </button>
                       ) : isActive ? (
                         <button
@@ -383,7 +466,7 @@ export default function ProvidersHub({
                           onClick={() => fetchOneUsage(prov.cliKind, false)}
                         >
                           <RefreshCw size={12} className={isLoading ? 'spin-icon' : ''} />
-                          <span>Usage</span>
+                          <span>{t(lang, 'phUsageBtn')}</span>
                         </button>
                       ) : (
                         <button
@@ -394,7 +477,7 @@ export default function ProvidersHub({
                             showToast?.(`Beralih ke ${prov.name}`);
                           }}
                         >
-                          Pakai
+                          {t(lang, 'phUse')}
                         </button>
                       )}
                       <button
@@ -413,18 +496,12 @@ export default function ProvidersHub({
                     <div className="ph-drawer-inner">
                       {models.length > 0 && (
                         <div className="ph-drawer-field">
-                          <label className="ph-field-label">Model aktif</label>
-                          <select
-                            className="ph-select"
+                          <label className="ph-field-label">{t(lang, 'phActiveModel')}</label>
+                          <GlassModelSelect
                             value={selectedM}
-                            onChange={(e) => applyResolvedModels(prov.id, e.target.value, models)}
-                          >
-                            {models.map((m) => (
-                              <option key={m} value={m}>
-                                {m}
-                              </option>
-                            ))}
-                          </select>
+                            options={models}
+                            onChange={(m) => applyResolvedModels(prov.id, m, models)}
+                          />
                         </div>
                       )}
 
@@ -437,7 +514,7 @@ export default function ProvidersHub({
                               disabled={Boolean(busy)}
                               onClick={() => handleTestCli(prov.cliKind)}
                             >
-                              {busy === 'test' ? 'Menguji...' : 'Uji Koneksi'}
+                              {busy === 'test' ? t(lang, 'phTesting') : t(lang, 'phTest')}
                             </button>
                             <button
                               type="button"
@@ -445,7 +522,7 @@ export default function ProvidersHub({
                               disabled={Boolean(busy)}
                               onClick={() => handleConnectCli(prov.cliKind)}
                             >
-                              {busy === 'login' ? 'Membuka browser...' : 'Login Ulang'}
+                              {busy === 'login' ? t(lang, 'phConnecting') : t(lang, 'phRelogin')}
                             </button>
                             <button
                               type="button"
@@ -453,11 +530,39 @@ export default function ProvidersHub({
                               disabled={isLoading}
                               onClick={() => fetchOneUsage(prov.cliKind, false)}
                             >
-                              Segarkan Usage
+                              {t(lang, 'phRefreshUsage')}
                             </button>
                           </>
                         )}
                       </div>
+
+                      {busy === 'login' && (
+                        <div className="ph-code-paste-box anim-ai-rise">
+                          <div className="ph-code-hint">{t(lang, 'phPasteCodeHint')}</div>
+                          <div className="ph-code-row">
+                            <input
+                              type="text"
+                              className="ph-code-input"
+                              placeholder={t(lang, 'phPasteCodePlaceholder')}
+                              value={codeDraftMap[prov.cliKind] || ''}
+                              onChange={(e) =>
+                                setCodeDraftMap((prev) => ({ ...prev, [prov.cliKind]: e.target.value }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSubmitLoginCode(prov.cliKind);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ph-pill-btn primary"
+                              disabled={!codeDraftMap[prov.cliKind]?.trim() || Boolean(codeBusyMap[prov.cliKind])}
+                              onClick={() => handleSubmitLoginCode(prov.cliKind)}
+                            >
+                              {t(lang, 'phSubmitCode')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {statusBanner && (
                         <div className={`ph-inline-status ${statusBanner.ok ? 'ok' : 'err'}`}>

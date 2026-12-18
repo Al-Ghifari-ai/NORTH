@@ -65,7 +65,7 @@ export const PROVIDERS = [
     cliKind: 'antigravity',
     baseUrl: '',
     defaultModel: 'gemini-4-hydrogen-medium',
-    models: ['gemini-4-hydrogen-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium'],
+    models: ['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high', 'gemini-4-carbon-low', 'gemini-4-carbon-medium', 'gemini-4-carbon-high', 'gemini-2.5-pro', 'gemini-2.5-flash'],
     needsKey: false,
     planLabel: 'Google AI Pro / Ultra (Antigravity CLI)',
     docsUrl: 'https://antigravity.google/docs/cli/reference/',
@@ -232,6 +232,14 @@ export async function cliStartLogin(cliKind) {
     throw new Error('Login CLI hanya tersedia di aplikasi desktop NORTH.');
   }
   return invoke('cli_login', { cliKind });
+}
+
+export async function cliSubmitLoginCode(cliKind, code) {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    throw new Error('Login CLI hanya tersedia di aplikasi desktop NORTH.');
+  }
+  return invoke('cli_submit_login_code', { cliKind, code });
 }
 
 function formatCliPrompt(systemPrompt, messages) {

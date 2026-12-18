@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   Edit3,
   Camera,
+  Globe,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin } from './providers.js';
@@ -252,7 +253,8 @@ function isMacOS() {
 
 export default function App() {
   const [state, setState] = useState(loadState);
-  const [welcomeBtnPhase, setWelcomeBtnPhase] = useState('idle'); // 'idle' | 'launching'
+  const [welcomeBtnPhase, setWelcomeBtnPhase] = useState('idle');
+  const [welcomeLangOpen, setWelcomeLangOpen] = useState(false); // 'idle' | 'launching'
   const [onbStep, setOnbStep] = useState(0);
   const [customTopicInput, setCustomTopicInput] = useState('');
   const [composerText, setComposerText] = useState('');
@@ -1121,11 +1123,21 @@ export default function App() {
   if (state.screen === 'welcome') {
     return (
       <div className="welcome-scene welcome-scene-clean">
-        {/* Clean full-resolution Welcome background without baked-in tagline or button */}
+        {/* Layer 1: Native 8K (7680x4320) sky & clouds background — byte-for-byte untouched */}
         <img
-          src="/welcome-clean.jpg"
+          src="/north_background_only_8k.png"
+          alt=""
+          className="welcome-hero-bg-8k"
+          decoding="sync"
+          draggable="false"
+        />
+
+        {/* Layer 2: Native 8K (7680x4320) transparent WELCOME TO THE / NORTH typography — pixel-locked & animated */}
+        <img
+          src="/north_typography_8k.png"
           alt="Welcome to the NORTH"
-          className="welcome-clean-img"
+          className="welcome-hero-typo-8k"
+          decoding="sync"
           draggable="false"
         />
 
@@ -1142,6 +1154,46 @@ export default function App() {
             <span className="welcome-btn-sheen" aria-hidden="true" />
             <span className="welcome-btn-label">{t(lang, 'start')}</span>
             <ArrowRight size={16} strokeWidth={2.3} className="welcome-btn-arrow" />
+          </button>
+        </div>
+        {/* Bottom-Right Liquid Glass Language Picker */}
+        <div className="welcome-lang-dock">
+          {welcomeLangOpen && (
+            <div className="welcome-lang-popover anim-panel-playful">
+              {LANGUAGES.map((lItem) => {
+                const active = getLangCode(lang) === lItem.code;
+                return (
+                  <button
+                    key={lItem.code}
+                    type="button"
+                    className={`welcome-lang-opt ${active ? 'active' : ''}`}
+                    onClick={() => {
+                      updateState((prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, uiLanguage: lItem.code },
+                        profile: { ...prev.profile, language: lItem.label },
+                      }));
+                      setWelcomeLangOpen(false);
+                    }}
+                  >
+                    <span>{lItem.label}</span>
+                    {active && <Check size={14} />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            className="welcome-lang-pill"
+            onClick={() => setWelcomeLangOpen((v) => !v)}
+            aria-label={t(lang, 'selectLanguage')}
+          >
+            <Globe size={15} />
+            <span>
+              {(LANGUAGES.find((l) => l.code === getLangCode(lang)) || LANGUAGES[0]).label.split(' ')[0]}
+            </span>
+            <ChevronDown size={14} className={welcomeLangOpen ? 'rot-180' : ''} />
           </button>
         </div>
       </div>
@@ -1694,7 +1746,7 @@ export default function App() {
                   <div>
                     <div style={{ fontWeight: 600 }}>{t(lang, 'backgroundLabel')}</div>
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
-                      {s.customBgDataUrl ? 'Gambar lokal kustom aktif' : t(lang, 'skyClouds')}
+                      {s.customBgDataUrl ? t(lang, 'customBgActive') : t(lang, 'skyClouds')}
                     </div>
                   </div>
                   <div className="settings-bg-controls">
@@ -1712,7 +1764,7 @@ export default function App() {
                       onClick={() => bgFileInputRef.current?.click()}
                     >
                       <Camera size={14} />
-                      <span>Pilih Gambar</span>
+                      <span>{t(lang, 'chooseImageBtn')}</span>
                     </button>
                     {s.customBgDataUrl && (
                       <button
@@ -1723,7 +1775,7 @@ export default function App() {
                           showToast?.('Latar belakang dikembalikan ke default');
                         }}
                       >
-                        Reset
+                        {t(lang, 'resetBtn')}
                       </button>
                     )}
                     <input
@@ -1792,7 +1844,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.9</span>
+                  <span className="settings-pill-badge">v0.6.2.9.1</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -2514,7 +2566,7 @@ export default function App() {
                     </svg>
                   </div>
                   <div>
-                    <div className="lp-eyebrow">KOMPAS BELAJAR</div>
+                    <div className="lp-eyebrow">{t(lang, 'learningCompass')}</div>
                     <h2 className="lp-title">{t(lang, 'learningProfile')}</h2>
                     <p className="lp-subtitle">{t(lang, 'profileSub')}</p>
                   </div>
@@ -2573,6 +2625,7 @@ export default function App() {
         {/* TAB: IN-APP AI PROVIDERS & LIVE PACKAGE USAGE */}
         {state.activeTab === 'providers' && (
           <ProvidersHub
+            lang={lang}
             state={state}
             activeProvider={activeProvider}
             activeModel={activeModel}
@@ -2624,10 +2677,10 @@ export default function App() {
                     <div className="acct-eyebrow-row">
                       <span className="acct-rank-tag">
                         {(state.progress.studyMinutes || 0) >= 120
-                          ? 'Summit Seeker'
+                          ? t(lang, 'rankSummitSeeker')
                           : (state.progress.studyMinutes || 0) >= 30
-                            ? 'Ridge Walker'
-                            : 'Base Camp Explorer'}
+                            ? t(lang, 'rankRidgeWalker')
+                            : t(lang, 'rankBaseCamp')}
                       </span>
                       <span className="acct-status-pill">
                         <span className="acct-status-dot" />
