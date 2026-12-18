@@ -47,6 +47,12 @@ STRICT LANGUAGE RULE:
    - Output a brief 1-sentence intro in ${langName}, then append a valid 1-line JSON quiz inside <north_quiz> tags (3 multiple-choice questions testing the lesson just studied, written in ${langName}):
      <north_quiz>{"title":"...","topic":"...","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"1 short sentence in ${langName}"}]}</north_quiz>
 
+OFF-TOPIC / CASUAL CHAT AUTO-DETECTION:
+- If the learner's latest message is casual small talk, venting ("curhat"), daily life banter, jokes, or clearly unrelated to their learning topics (${topics}) or academic/skill study:
+  * Prepend the exact tag <north_offtopic/> on the VERY FIRST LINE of your reply.
+  * Still reply warmly, empathetically, and naturally in ${langName} (never scold or sound rigid).
+  * Do NOT advance any lesson or syllabus while off-topic.
+
 - On the very last line (outside any XML tag), write one short actionable next step starting with "Langkah berikut:" (if id) or "Next step:" (if en) or "次のステップ:" (if ja) or the natural equivalent in ${langName}.
 
 Learner profile:
@@ -172,4 +178,58 @@ export function extractInlineQuiz(rawText, fallbackTopic = 'Latihan') {
   }
 
   return { body: text, quiz };
+}
+
+export function extractOffTopic(rawText, userText = '', activeTopic = '') {
+  const raw = String(rawText || '');
+  const hasTag = /<north_offtopic\s*\/?>/i.test(raw);
+  const cleaned = raw.replace(/<north_offtopic\s*\/?>\s*/gi, '').trim();
+
+  if (hasTag) {
+    return { text: cleaned, isOffTopic: true };
+  }
+
+  // Lightweight fallback heuristic for obvious casual chat / venting with zero study intent
+  const u = String(userText || '').trim().toLowerCase();
+  const studySignals =
+    /\b(belajar|materi|pelajar|silabus|kurikulum|kuis|quiz|soal|latihan|hari\s*\d|day\s*\d|jelaskan|explain|konsep|teori|rumus|contoh|bab|modul|topik|learn|study|lesson|syllabus|chapter|formula|code|kode|algoritma|psikologi|matematika|fisika|kimia|biologi|ekonomi|sejarah|ai|llm|python|javascript|math|psychology|science)\b/i;
+  const casualSignals =
+    /\b(curhat|capek banget|galau|bosen|bosan|gabut|makan apa|lapar|ngantuk|sedih banget|bete|kesel|pacar|mantan|gebetan|nongkrong|mabar|tidur dulu|lagi apa|apa kabar|halo aja|hai aja|just venting|i'm bored|i am tired|what should i eat|how are you doing)\b/i;
+
+  const topicLower = String(activeTopic || '').toLowerCase();
+  const mentionsTopic = topicLower.length >= 2 && u.includes(topicLower);
+  const isOffTopic = !mentionsTopic && !studySignals.test(u) && casualSignals.test(u);
+
+  return { text: cleaned, isOffTopic };
+}
+
+export function buildOnboardingAnalysisPrompt(profile = {}, uiLang = 'id') {
+  const langCode = getLangCode(uiLang);
+  const langObj = LANGUAGES.find((l) => l.code === langCode);
+  const langName = langObj ? langObj.label : profile.language || 'Bahasa Indonesia';
+  const topics =
+    Array.isArray(profile.topics) && profile.topics.length
+      ? profile.topics.join(', ')
+      : 'Artificial Intelligence';
+
+  return `Analyze the learner's ACTUAL onboarding questionnaire answers below and respond strictly in ${langName} (language code: ${langCode}).
+IMPORTANT: You MUST reference their exact answers below — never invent or contradict any answer!
+
+EXACT LEARNER ANSWERS:
+- Selected Topics: ${topics}
+- Current Level: ${profile.level || '-'}
+- Primary Goal: ${profile.goal || '-'}
+- Preferred Explanation Style: ${profile.style || '-'}
+- Preferred Pace: ${profile.pace || '-'}
+- Preferred Examples: ${profile.examples || '-'}
+- Daily Study Target: ${profile.dailyMinutes || '30 menit'}
+- Best Focus Time: ${profile.schedule || '-'}
+- Biggest Self-Study Challenge: ${profile.challenge || '-'}
+- Preferred Quiz Format: ${profile.quizStyle || '-'}
+
+WHAT TO OUTPUT (strictly in ${langName}):
+1. **Analisis Profil Belajarmu** (concise, insightful 3–5 bullet analysis showing how you will adapt to their exact level, goal, pace, examples, and biggest challenge).
+2. **Jadwal & Silabus Belajar 14 Hari (2 Minggu)** tailored to their primary topic (${(profile.topics || [])[0] || topics}), daily duration (${profile.dailyMinutes || '30 menit'}/day), and focus time (${profile.schedule || '-'}):
+   - Provide **Day 1 through Day 14** (grouped into Week 1 and Week 2) with crisp bullet points + concrete daily focus & practical outcome for every day.
+3. End by asking if this 14-day plan and teaching style feel right, and invite them to start **Day 1** whenever ready (do NOT emit a quiz yet).`;
 }

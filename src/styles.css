@@ -5564,3 +5564,151 @@ select.topic-select option {
   line-height: 1.5;
   color: var(--text-muted);
 }
+
+/* ============================================================================
+   NORTH v0.6.3 — Sidebar Reorder/Rename, Playful Off-Topic & Setup Hints
+   ============================================================================ */
+.provider-req-hint {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.topbar-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.topbar-rename-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease, background 0.2s ease;
+}
+
+.topbar-rename-btn:hover {
+  opacity: 1;
+  transform: scale(1.1) rotate(-6deg);
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.conv-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  flex-shrink: 0;
+}
+
+.conv-item:hover .conv-item-actions,
+.conv-item.active .conv-item-actions {
+  opacity: 1;
+}
+
+.conv-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease, transform 0.2s ease;
+}
+
+.conv-mini-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.conv-mini-btn:disabled {
+  opacity: 0.24;
+  cursor: default;
+}
+
+[data-theme='dark'] .conv-mini-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.conv-rename-input {
+  width: 100%;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  outline: none;
+}
+
+[data-theme='dark'] .conv-rename-input {
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+}
+
+.offtopic-playful-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(168, 85, 247, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  color: #0369a1;
+  animation: praiseBounceIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+[data-theme='dark'] .offtopic-playful-pill {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(192, 132, 252, 0.16));
+  border-color: rgba(125, 211, 252, 0.32);
+  color: #bae6fd;
+}
+
+.offtopic-reminder-box {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(240, 249, 255, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #0c4a6e;
+}
+
+[data-theme='dark'] .offtopic-reminder-box {
+  background: rgba(14, 165, 233, 0.14);
+  border-color: rgba(125, 211, 252, 0.26);
+  color: #e0f2fe;
+}
+
+.offtopic-reminder-ico {
+  flex-shrink: 0;
+  color: #0284c7;
+}
+
+[data-theme='dark'] .offtopic-reminder-ico {
+  color: #7dd3fc;
+}

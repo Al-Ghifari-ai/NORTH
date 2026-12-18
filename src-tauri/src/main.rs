@@ -1414,16 +1414,45 @@ async fn cli_chat(cli_kind: String, model: Option<String>, prompt: String) -> Re
                     })
                 };
 
+                let is_quota_err = |msg: &str| -> bool {
+                    let lower = msg.to_lowercase();
+                    lower.contains("usage limit")
+                        || lower.contains("free trial of plus")
+                        || lower.contains("chatgpt.com/explore/plus")
+                        || lower.contains("upgrade to plus")
+                        || lower.contains("insufficient_quota")
+                };
+
                 // First try without `-s read-only` (avoids Windows sandbox failures on Codex v0.172+)
                 let mut res = run_codex_once(requested_model.as_deref(), false);
-                if res.is_err() && requested_model.is_some() {
+                let hit_quota = res.as_ref().err().map(|e| is_quota_err(e)).unwrap_or(false);
+                if !hit_quota && res.is_err() && requested_model.is_some() {
                     res = run_codex_once(None, false);
                 }
-                if res.is_err() {
+                let hit_quota_2 = res.as_ref().err().map(|e| is_quota_err(e)).unwrap_or(false);
+                if !hit_quota_2 && res.is_err() {
                     res = run_codex_once(None, true);
                 }
 
-                let reply = res.map_err(|e| format!("Codex CLI: {e}"))?;
+                let reply = res.map_err(|e| {
+                    if is_quota_err(&e) {
+                        // Extract reset time if present, e.g. "try again at Dec 22nd, 2026 6:44 PM"
+                        let lower = e.to_lowercase();
+                        let reset_hint = if let Some(idx) = lower.find("try again at ") {
+                            e[idx + 13..]
+                                .split(['.', '\n'])
+                                .next()
+                                .unwrap_or("")
+                                .trim()
+                                .to_string()
+                        } else {
+                            String::new()
+                        };
+                        format!("CODEX_QUOTA_LIMIT:{reset_hint}")
+                    } else {
+                        format!("Codex CLI: {e}")
+                    }
+                })?;
                 Ok(reply)
             }
         }
@@ -1447,17 +1476,30 @@ struct CliUsageResult {
 }
 
 fn extract_first_percent(text: &str) -> Option<u8> {
-    let bytes = text.as_bytes();
-    for (idx, &b) in bytes.iter().enumerate() {
-        if b == b'%' && idx > 0 {
-            let mut start = idx;
-            while start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.') {
-                start -= 1;
-            }
-            if start < idx {
-                if let Ok(val) = text[start..idx].parse::<f64>() {
-                    if (0.0..=100.0).contains(&val) {
-                        return Some(val.round() as u8);
+    // Only extract a percentage from lines that explicitly report official quota/usage
+    for line in text.lines() {
+        let lower = line.to_lowercase();
+        let is_quota_line = lower.contains("quota")
+            || lower.contains("usage")
+            || lower.contains("limit")
+            || lower.contains("used")
+            || lower.contains("remaining")
+            || lower.contains("kuota");
+        if !is_quota_line {
+            continue;
+        }
+        let bytes = line.as_bytes();
+        for (idx, &b) in bytes.iter().enumerate() {
+            if b == b'%' && idx > 0 {
+                let mut start = idx;
+                while start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.') {
+                    start -= 1;
+                }
+                if start < idx {
+                    if let Ok(val) = line[start..idx].parse::<f64>() {
+                        if (0.0..=100.0).contains(&val) {
+                            return Some(val.round() as u8);
+                        }
                     }
                 }
             }

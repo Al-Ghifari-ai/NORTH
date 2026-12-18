@@ -23,6 +23,16 @@ import {
 const CLI_PROVIDERS = PROVIDERS.filter((p) => p.type === 'cli');
 const API_PROVIDERS = PROVIDERS.filter((p) => p.type !== 'cli');
 
+function formatCliError(err, lang) {
+  const raw = typeof err === 'string' ? err : err?.message || 'Uji koneksi gagal';
+  if (raw.includes('CODEX_QUOTA_LIMIT:')) {
+    const resetTime = raw.split('CODEX_QUOTA_LIMIT:')[1]?.trim();
+    const base = t(lang, 'codexQuotaFreeMsg');
+    return resetTime ? `${base} (Reset: ${resetTime})` : base;
+  }
+  return raw;
+}
+
 function QuotaRing({ percent, connected, loading }) {
   const size = 38;
   const stroke = 3;
@@ -147,6 +157,7 @@ export default function ProvidersHub({
   const [busyRow, setBusyRow] = useState({});
   const [codeDraftMap, setCodeDraftMap] = useState({});
   const [codeBusyMap, setCodeBusyMap] = useState({});
+  const [manualCodeOpen, setManualCodeOpen] = useState({});
 
   // API Key / Router editor state
   const [editingApiId, setEditingApiId] = useState(
@@ -279,7 +290,7 @@ export default function ProvidersHub({
       fetchOneUsage(cliKind, false);
       showToast?.(`${getProvider(cliKind).name} · ${t(lang, 'phConnectedReady')}`);
     } catch (err) {
-      const msg = typeof err === 'string' ? err : err?.message || 'Uji koneksi gagal';
+      const msg = formatCliError(err, lang);
       setRowStatus((prev) => ({ ...prev, [cliKind]: { ok: false, msg } }));
     } finally {
       setBusyRow((prev) => ({ ...prev, [cliKind]: null }));
@@ -446,7 +457,7 @@ export default function ProvidersHub({
                             ? t(lang, 'phInstallHint')
                             : !isConnected
                               ? t(lang, 'phClickConnectHint')
-                              : `${info?.detail || t(lang, 'phConnectedReady')} · ${t(lang, 'phLocalUsageLabel')}: ${state.cliUsageCounts?.[prov.cliKind] || 0}`}
+                              : `${t(lang, 'phLocalUsageLabel')}: ${state.cliUsageCounts?.[prov.cliKind] || 0}${typeof pct === 'number' && !Number.isNaN(pct) ? ` · ${pct}%` : ` · ${t(lang, 'phUsageUnavailable')}`}`}
                         </div>
                       )}
 
@@ -554,11 +565,23 @@ export default function ProvidersHub({
                             >
                               {t(lang, 'phRefreshUsage')}
                             </button>
+                            <button
+                              type="button"
+                              className="ph-pill-btn subtle"
+                              onClick={() =>
+                                setManualCodeOpen((prev) => ({
+                                  ...prev,
+                                  [prov.cliKind]: !prev[prov.cliKind],
+                                }))
+                              }
+                            >
+                              {t(lang, 'pasteWebCodeBtn')}
+                            </button>
                           </>
                         )}
                       </div>
 
-                      {busy === 'login' && (
+                      {(busy === 'login' || manualCodeOpen[prov.cliKind] || (prov.cliKind === 'antigravity' && isInstalled && !isConnected)) && (
                         <div className="ph-code-paste-box anim-ai-rise">
                           <div className="ph-code-hint">{t(lang, 'phPasteCodeHint')}</div>
                           <div className="ph-code-row">

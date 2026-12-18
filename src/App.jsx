@@ -13,6 +13,8 @@ import {
   FileEdit,
   ArrowRight,
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
   ChevronDown,
   Check,
   Calendar,
@@ -34,14 +36,16 @@ import {
   Globe,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
-import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin } from './providers.js';
+import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
 import {
   buildTutorSystemPrompt,
   buildQuizSystemPrompt,
   extractNextStep,
   extractInlineQuiz,
+  extractOffTopic,
+  buildOnboardingAnalysisPrompt,
 } from './prompts.js';
-import { LANGUAGES, getLangCode, t } from './i18n.js';
+import { LANGUAGES, getLangCode, t, getOnboardingSteps, getOffTopicReminders } from './i18n.js';
 import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
@@ -297,7 +301,15 @@ export default function App() {
   const composerInputRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  const lang = getLangCode(state.settings.language);
+  const lang = getLangCode(state.settings.language || state.settings.uiLanguage);
+  const [editingConvId, setEditingConvId] = useState(null);
+  const [editingConvTitle, setEditingConvTitle] = useState('');
+  const [setupCodeOpen, setSetupCodeOpen] = useState(false);
+  const [setupCodeDraft, setSetupCodeDraft] = useState('');
+  const [setupCodeBusy, setSetupCodeBusy] = useState(false);
+  const lastStudyTouchRef = useRef(Date.now());
+  const quizStartTimeRef = useRef(null);
+  const lastReminderIdxRef = useRef(-1);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -328,28 +340,15 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Real active study time tracker (increments +1 minute per 60s of real active use in app)
+  // Sync custom local background globally so Settings & App Shell update immediately
   useEffect(() => {
-    if (state.screen !== 'app') return;
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      const today = todayISO();
-      setState((prev) => {
-        const days = prev.progress.activeDays.includes(today)
-          ? prev.progress.activeDays
-          : [...prev.progress.activeDays.slice(-29), today];
-        return {
-          ...prev,
-          progress: {
-            ...prev.progress,
-            studyMinutes: prev.progress.studyMinutes + 1,
-            activeDays: days,
-          },
-        };
-      });
-    }, 60_000);
-    return () => clearInterval(timer);
-  }, [state.screen]);
+    const customBg = state.settings?.customBgDataUrl;
+    if (customBg) {
+      document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
+    } else {
+      document.documentElement.style.removeProperty('--custom-bg-image');
+    }
+  }, [state.settings?.customBgDataUrl]);
 
   // Global Working Keyboard Shortcuts (Windows Ctrl + macOS ⌘)
   useEffect(() => {
@@ -657,6 +656,178 @@ export default function App() {
     handleNewChat();
   }
 
+  function startRenameConv(e, conv) {
+    e?.stopPropagation?.();
+    if (!conv) return;
+    setEditingConvId(conv.id);
+    setEditingConvTitle(conv.title || '');
+  }
+
+  function commitRenameConv(id) {
+    const clean = editingConvTitle.trim();
+    if (clean) {
+      updateState((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === id ? { ...c, title: clean, updatedAt: Date.now() } : c
+        ),
+      }));
+    }
+    setEditingConvId(null);
+    setEditingConvTitle('');
+  }
+
+  function handleMoveConv(e, id, dir) {
+    e.stopPropagation();
+    updateState((prev) => {
+      const idx = prev.conversations.findIndex((c) => c.id === id);
+      if (idx === -1) return prev;
+      const target = idx + dir;
+      if (target < 0 || target >= prev.conversations.length) return prev;
+      const next = [...prev.conversations];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return { ...prev, conversations: next };
+    });
+  }
+
+  async function handleSetupSubmitCode(cliKind) {
+    const code = setupCodeDraft.trim();
+    if (!code || setupCodeBusy) return;
+    setSetupCodeBusy(true);
+    setConnStatus(null);
+    try {
+      const msg = await cliSubmitLoginCode(cliKind, code);
+      setSetupCodeDraft('');
+      setSetupCodeOpen(false);
+      updateState((prev) => ({
+        ...prev,
+        cliConnectedMap: { ...(prev.cliConnectedMap || {}), [cliKind]: true },
+      }));
+      await refreshCliStatus(cliKind);
+      setConnStatus({ ok: true, msg: msg || t(lang, 'phConnectedReady') });
+    } catch (err) {
+      setConnStatus({ ok: false, msg: err?.message || String(err) });
+    } finally {
+      setSetupCodeBusy(false);
+    }
+  }
+
+  function formatRuntimeAiError(err) {
+    const raw = typeof err === 'string' ? err : err?.message || 'Gagal menghubungi penyedia AI.';
+    if (raw.includes('CODEX_QUOTA_LIMIT:')) {
+      const resetTime = raw.split('CODEX_QUOTA_LIMIT:')[1]?.trim();
+      const base = t(lang, 'codexQuotaFreeMsg');
+      return resetTime ? `${base} (Reset: ${resetTime})` : base;
+    }
+    return raw;
+  }
+
+  async function runAutoPromptInNewConv({ topicName, title, userPromptText, systemPromptOverride = null, hideUserBubble = false }) {
+    const convId = `conv-${Date.now()}`;
+    const chosenTopic = topicName || state.profile.topics[0] || 'Artificial Intelligence';
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: userPromptText,
+      timestamp: Date.now(),
+    };
+    const initialMessages = hideUserBubble ? [] : [userMsg];
+    const newConv = {
+      id: convId,
+      title: title || chosenTopic,
+      topic: chosenTopic,
+      isQuiz: false,
+      quiz: null,
+      messages: initialMessages,
+      updatedAt: Date.now(),
+    };
+
+    updateState((prev) => {
+      let topics = prev.progress.topics;
+      for (const tp of prev.profile.topics || []) {
+        topics = ensureTopicInProgress(topics, tp);
+      }
+      topics = ensureTopicInProgress(topics, chosenTopic);
+      return {
+        ...prev,
+        hasOnboarded: true,
+        screen: 'app',
+        activeTab: 'chat',
+        activeConversationId: convId,
+        conversations: [newConv, ...prev.conversations],
+        progress: { ...prev.progress, topics },
+      };
+    });
+
+    setChatError('');
+    setIsSending(true);
+    try {
+      const rawReply = await callAI({
+        providerId: state.providerId,
+        apiKey: activeApiKey,
+        customConfig: state.customConfig,
+        modelOverride: activeModel,
+        onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
+        effort: state.reasoningEffort,
+        systemPrompt:
+          systemPromptOverride ||
+          buildTutorSystemPrompt(state.profile, state.tutorMode, state.reasoningEffort, lang),
+        messages: [{ role: 'user', content: userPromptText }],
+      });
+      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(rawReply, chosenTopic);
+      const { body, nextStep } = extractNextStep(bodyNoQuiz);
+      const aiMsg = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: body || bodyNoQuiz || rawReply,
+        nextStep,
+        quiz: inlineQuiz || null,
+        modelLabel: `${activeModel} · ${state.reasoningEffort}`,
+        timestamp: Date.now(),
+      };
+      const cliKindUsed = activeProvider?.type === 'cli' ? activeProvider.cliKind : null;
+      updateState((prev) => ({
+        ...prev,
+        cliUsageCounts: cliKindUsed
+          ? { ...(prev.cliUsageCounts || {}), [cliKindUsed]: (prev.cliUsageCounts?.[cliKindUsed] || 0) + 1 }
+          : prev.cliUsageCounts,
+        cliConnectedMap: cliKindUsed
+          ? { ...(prev.cliConnectedMap || {}), [cliKindUsed]: true }
+          : prev.cliConnectedMap,
+        conversations: prev.conversations.map((c) =>
+          c.id === convId
+            ? { ...c, messages: [...initialMessages, aiMsg], updatedAt: Date.now() }
+            : c
+        ),
+      }));
+    } catch (err) {
+      setChatError(formatRuntimeAiError(err));
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  function handleOpenTopicAutoStart(topicName) {
+    const clean = topicName || 'Artificial Intelligence';
+    runAutoPromptInNewConv({
+      topicName: clean,
+      title: clean,
+      userPromptText: `${t(lang, 'topicAutoStartPrompt')} ${clean}`,
+    });
+  }
+
+  function handleFinishOnboardingAndAnalyze() {
+    const primaryTopic = (state.profile.topics || [])[0] || 'Artificial Intelligence';
+    const analysisPrompt = buildOnboardingAnalysisPrompt(state.profile, lang);
+    runAutoPromptInNewConv({
+      topicName: primaryTopic,
+      title: primaryTopic,
+      userPromptText: analysisPrompt,
+      hideUserBubble: true,
+    });
+  }
+
   function handleDeleteConv(e, id) {
     e.stopPropagation();
     updateState((prev) => {
@@ -681,6 +852,7 @@ export default function App() {
   }
 
   async function handleStartQuiz(explicitTopic = null) {
+    quizStartTimeRef.current = Date.now();
     const topic =
       explicitTopic ||
       activeConv?.topic ||
@@ -820,25 +992,42 @@ export default function App() {
         messages: nextHistory.slice(-12),
       });
 
-      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(rawReply, convTopic);
+      const { text: replyAfterOffTopic, isOffTopic } = extractOffTopic(rawReply, text, convTopic);
+      const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyAfterOffTopic, convTopic);
       const { body, nextStep } = extractNextStep(bodyNoQuiz);
+
+      let offTopicReminder = '';
+      if (isOffTopic) {
+        const pool = getOffTopicReminders(lang);
+        let idx = Math.floor(Math.random() * pool.length);
+        if (pool.length > 1 && idx === lastReminderIdxRef.current) {
+          idx = (idx + 1) % pool.length;
+        }
+        lastReminderIdxRef.current = idx;
+        offTopicReminder = pool[idx];
+      }
+
       const aiMsg = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: body || bodyNoQuiz || rawReply,
-        nextStep,
+        content: body || bodyNoQuiz || replyAfterOffTopic,
+        nextStep: isOffTopic ? '' : nextStep,
+        isOffTopic,
+        offTopicReminder,
         quiz: inlineQuiz || null,
         modelLabel: `${activeModel} · ${state.reasoningEffort}`,
         timestamp: Date.now(),
       };
 
       const today = todayISO();
-      // Realistic 14-day curriculum pacing:
-      // - Turn 1 (syllabus / roadmap planning): +0% progress until lessons begin
-      // - Active lesson turns: +1% mastery and +2 min study time
+      // Progress & active study time ONLY count on genuine on-topic study turns (never casual chat/curhat)
       const isPlanningTurn = nextHistory.length <= 2;
-      const pctGain = isPlanningTurn ? 0 : 1;
-      const minGain = isPlanningTurn ? 0 : 2;
+      const nowMs = Date.now();
+      const elapsedMin = Math.max(1, Math.min(3, Math.round((nowMs - (lastStudyTouchRef.current || nowMs)) / 60_000) || 1));
+      lastStudyTouchRef.current = nowMs;
+
+      const pctGain = isOffTopic || isPlanningTurn ? 0 : 1;
+      const minGain = isOffTopic ? 0 : elapsedMin;
       const cliKindUsed = activeProvider?.type === 'cli' ? activeProvider.cliKind : null;
 
       updateState((prev) => {
@@ -884,7 +1073,7 @@ export default function App() {
         };
       });
     } catch (err) {
-      setChatError(err?.message || 'Gagal menghubungi penyedia AI.');
+      setChatError(formatRuntimeAiError(err));
     } finally {
       setIsSending(false);
     }
@@ -895,6 +1084,10 @@ export default function App() {
     const scoreRatio = total ? correct / total : 0;
     // Realistic 14-day mastery gain: +2% to +5% per completed quiz
     const gain = Math.max(2, Math.min(5, Math.round(scoreRatio * 5)));
+    const quizElapsedMin = quizStartTimeRef.current
+      ? Math.max(1, Math.min(10, Math.round((Date.now() - quizStartTimeRef.current) / 60_000) || 1))
+      : 2;
+    quizStartTimeRef.current = null;
     const lockedResult = {
       score: correct,
       total,
@@ -916,7 +1109,7 @@ export default function App() {
           return {
             ...tItem,
             percent: Math.min(100, tItem.percent + gain),
-            minutes: tItem.minutes + 3,
+            minutes: tItem.minutes + quizElapsedMin,
             quizAccuracy: newAcc,
             quizCount: prevCount + 1,
           };
@@ -947,7 +1140,7 @@ export default function App() {
         conversations: nextConversations,
         progress: {
           ...prev.progress,
-          studyMinutes: prev.progress.studyMinutes + 3,
+          studyMinutes: prev.progress.studyMinutes + quizElapsedMin,
           activeDays: days,
           quizCorrect: nextCorrect,
           quizTotal: nextTotal,
@@ -1102,7 +1295,7 @@ export default function App() {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 1920;
+        const maxW = 1600;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -1111,11 +1304,14 @@ export default function App() {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-        setSetting('customBgDataUrl', dataUrl);
-        showToast?.('Latar belakang diperbarui');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.80);
+        updateState((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, customBgDataUrl: dataUrl },
+        }));
+        showToast?.(t(lang, 'customBgActive'));
       };
-      img.src = reader.result;
+      img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
   }
@@ -1221,7 +1417,7 @@ export default function App() {
                     onClick={() => {
                       updateState((prev) => ({
                         ...prev,
-                        settings: { ...prev.settings, uiLanguage: lItem.code },
+                        settings: { ...prev.settings, language: lItem.code, uiLanguage: lItem.code },
                         profile: { ...prev.profile, language: lItem.label },
                       }));
                       setWelcomeLangOpen(false);
@@ -1344,7 +1540,43 @@ export default function App() {
                   >
                     Cek Ulang
                   </button>
+                  {cliStatus?.installed && (
+                    <button
+                      type="button"
+                      className="provider-cli-btn"
+                      onClick={() => setSetupCodeOpen((v) => !v)}
+                    >
+                      {t(lang, 'pasteWebCodeBtn')}
+                    </button>
+                  )}
                 </div>
+                {cliStatus?.installed &&
+                  (setupCodeOpen ||
+                    cliBusy ||
+                    (activeProvider.cliKind === 'antigravity' && !cliStatus?.loggedIn)) && (
+                    <div className="ph-code-paste-box" style={{ marginTop: 10 }}>
+                      <div className="ph-code-row">
+                        <input
+                          type="text"
+                          className="ph-code-input"
+                          placeholder={t(lang, 'pasteWebCodePlaceholder')}
+                          value={setupCodeDraft}
+                          onChange={(e) => setSetupCodeDraft(e.target.value)}
+                          onKeyDown={(e) =>
+                            e.key === 'Enter' && handleSetupSubmitCode(activeProvider.cliKind)
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="provider-cli-btn primary"
+                          disabled={!setupCodeDraft.trim() || setupCodeBusy}
+                          onClick={() => handleSetupSubmitCode(activeProvider.cliKind)}
+                        >
+                          {t(lang, 'sendCodeBtn')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
               </div>
             )}
             {activeProvider.type !== 'cli' && (
@@ -1415,32 +1647,39 @@ export default function App() {
             </div>
           )}
 
-          <div className="provider-action-row">
-            <button
-              type="button"
-              className="provider-test-btn"
-              disabled={connTesting}
-              onClick={handleTestConnection}
-            >
-              {connTesting ? t(lang, 'testingConn') : t(lang, 'testConnBtn')}
-            </button>
-            <button
-              type="button"
-              className="provider-continue-btn"
-              disabled={connTesting}
-              onClick={handleContinueProvider}
-            >
-            {t(lang, 'continueBtn')}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="provider-skip-btn"
-            onClick={() => updateState({ hasOnboarded: true, screen: 'app', activeTab: 'chat' })}
-          >
-            {t(lang, 'skipBtn')}
-          </button>
+          {(() => {
+            const isProviderReady =
+              activeProvider.type === 'cli'
+                ? Boolean(cliStatus?.loggedIn || state.cliConnectedMap?.[activeProvider.cliKind])
+                : activeProvider.needsKey
+                  ? Boolean(activeApiKey.trim())
+                  : Boolean((state.customConfig?.baseUrl || activeProvider.baseUrl || '').trim());
+            return (
+              <>
+                <div className="provider-action-row">
+                  <button
+                    type="button"
+                    className="provider-test-btn"
+                    disabled={connTesting}
+                    onClick={handleTestConnection}
+                  >
+                    {connTesting ? t(lang, 'testingConn') : t(lang, 'testConnBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    className="provider-continue-btn"
+                    disabled={connTesting || !isProviderReady}
+                    onClick={handleContinueProvider}
+                  >
+                    {t(lang, 'continueBtn')}
+                  </button>
+                </div>
+                {!isProviderReady && (
+                  <p className="provider-req-hint">{t(lang, 'providerRequiredHint')}</p>
+                )}
+              </>
+            );
+          })()}
         </div>
       </div>
     );
@@ -1450,9 +1689,14 @@ export default function App() {
      SCREEN 3: ONBOARDING (kuis.jpeg)
      ======================================================================== */
   if (state.screen === 'onboarding') {
-    const step = ONBOARDING_STEPS[onbStep];
-    const pct = Math.round(((onbStep + 1) / ONBOARDING_STEPS.length) * 100);
+    const onbSteps = getOnboardingSteps(lang);
+    const safeStepIdx = Math.min(onbStep, onbSteps.length - 1);
+    const step = onbSteps[safeStepIdx];
+    const pct = Math.round(((safeStepIdx + 1) / onbSteps.length) * 100);
     const currentVal = state.profile[step.key];
+    const hasAnswer = step.multi
+      ? Array.isArray(currentVal) && currentVal.length > 0
+      : Boolean(currentVal && String(currentVal).trim());
 
     function toggleOption(opt) {
       if (step.multi) {
@@ -1486,7 +1730,7 @@ export default function App() {
         <div key={onbStep} className="onboarding-card anim-card-scale-in">
           <div className="onb-meta-row">
             <span>
-              Onboarding · {onbStep + 1} {t(lang, 'ofText')} {ONBOARDING_STEPS.length}
+              Onboarding · {safeStepIdx + 1} {t(lang, 'ofText')} {onbSteps.length}
             </span>
             <span>{pct}%</span>
           </div>
@@ -1532,13 +1776,13 @@ export default function App() {
                 id="onb-custom-field"
                 type="text"
                 className="onb-custom-input"
-                placeholder="Tulis topik custom (mis. Akuntansi, Musik)..."
+                placeholder={t(lang, 'customPlaceholderTopic')}
                 value={customTopicInput}
                 onChange={(e) => setCustomTopicInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addCustomTopic()}
               />
               <button type="button" className="btn-white-outline" onClick={addCustomTopic}>
-                Tambah
+                {t(lang, 'addBtn')}
               </button>
             </div>
           )}
@@ -1557,31 +1801,24 @@ export default function App() {
             <button
               type="button"
               className="btn-dark-solid"
+              disabled={!hasAnswer}
               onClick={() => {
-                if (onbStep + 1 < ONBOARDING_STEPS.length) {
+                if (!hasAnswer) return;
+                if (safeStepIdx + 1 < onbSteps.length) {
                   setOnbStep((s) => s + 1);
                 } else {
-                  updateState((prev) => {
-                    let topics = prev.progress.topics;
-                    for (const tp of prev.profile.topics || []) {
-                      topics = ensureTopicInProgress(topics, tp);
-                    }
-                    return {
-                      ...prev,
-                      hasOnboarded: true,
-                      screen: 'app',
-                      activeTab: 'chat',
-                      progress: { ...prev.progress, topics },
-                    };
-                  });
+                  handleFinishOnboardingAndAnalyze();
                 }
               }}
             >
-              {onbStep + 1 < ONBOARDING_STEPS.length
+              {safeStepIdx + 1 < onbSteps.length
                 ? t(lang, 'continueBtn')
                 : t(lang, 'startLearning')}
             </button>
           </div>
+          {!hasAnswer && (
+            <p className="provider-req-hint" style={{ marginTop: 8 }}>{t(lang, 'onbRequiredHint')}</p>
+          )}
         </div>
       </div>
     );
@@ -1826,7 +2063,7 @@ export default function App() {
                           showToast?.('Latar belakang dikembalikan ke default');
                         }}
                       >
-                        {t(lang, 'resetBtn')}
+                        {t(lang, 'resetDefaultBg')}
                       </button>
                     )}
                     <input
@@ -2088,31 +2325,86 @@ export default function App() {
               <span className="sidebar-count-badge">{filteredConvs.length}</span>
             </div>
             <div className="conv-list">
-              {filteredConvs.map((conv) => {
+              {filteredConvs.map((conv, cIdx) => {
                 const isAct = state.activeTab === 'chat' && conv.id === activeConv?.id;
+                const isEditing = editingConvId === conv.id;
                 return (
                   <div
                     key={conv.id}
                     role="button"
                     tabIndex={0}
                     className={`conv-item ${isAct ? 'active' : ''}`}
-                    onClick={() =>
-                      updateState({ activeTab: 'chat', activeConversationId: conv.id })
-                    }
+                    onClick={() => {
+                      if (!isEditing) {
+                        updateState({ activeTab: 'chat', activeConversationId: conv.id });
+                      }
+                    }}
+                    onDoubleClick={(e) => startRenameConv(e, conv)}
                     onKeyDown={(e) =>
+                      !isEditing &&
                       e.key === 'Enter' &&
                       updateState({ activeTab: 'chat', activeConversationId: conv.id })
                     }
                   >
-                    <span className="conv-title">{conv.title}</span>
-                    <button
-                      type="button"
-                      className="conv-del-btn"
-                      title={t(lang, 'deleteBtn')}
-                      onClick={(e) => handleDeleteConv(e, conv.id)}
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        className="conv-rename-input"
+                        value={editingConvTitle}
+                        autoFocus
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setEditingConvTitle(e.target.value)}
+                        onBlur={() => commitRenameConv(conv.id)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === 'Enter') commitRenameConv(conv.id);
+                          if (e.key === 'Escape') {
+                            setEditingConvId(null);
+                            setEditingConvTitle('');
+                          }
+                        }}
+                      />
+                    ) : (
+                      <span className="conv-title">{conv.title}</span>
+                    )}
+                    {!isEditing && (
+                      <div className="conv-item-actions" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className="conv-mini-btn"
+                          title={t(lang, 'moveUp')}
+                          disabled={cIdx === 0}
+                          onClick={(e) => handleMoveConv(e, conv.id, -1)}
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="conv-mini-btn"
+                          title={t(lang, 'moveDown')}
+                          disabled={cIdx === filteredConvs.length - 1}
+                          onClick={(e) => handleMoveConv(e, conv.id, 1)}
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="conv-mini-btn"
+                          title={t(lang, 'renameChat')}
+                          onClick={(e) => startRenameConv(e, conv)}
+                        >
+                          <Edit3 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="conv-del-btn"
+                          title={t(lang, 'deleteBtn')}
+                          onClick={(e) => handleDeleteConv(e, conv.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -2198,7 +2490,19 @@ export default function App() {
       {/* MAIN CANVAS */}
       <main className="main-canvas">
         <header className="topbar">
-          <h1 className="topbar-title">{topbarTitle}</h1>
+          <div className="topbar-title-group">
+            <h1 className="topbar-title">{topbarTitle}</h1>
+            {state.activeTab === 'chat' && activeConv && (
+              <button
+                type="button"
+                className="topbar-rename-btn"
+                title={t(lang, 'renameChat')}
+                onClick={(e) => startRenameConv(e, activeConv)}
+              >
+                <Edit3 size={14} />
+              </button>
+            )}
+          </div>
 
           <div className="topbar-actions">
             {/* Search Expand micro-interaction pill for filtering chats */}
@@ -2395,7 +2699,21 @@ export default function App() {
                           </div>
                         </div>
 
+                        {msg.isOffTopic && (
+                          <div className="offtopic-playful-pill">
+                            <Sparkles size={13} />
+                            <span>{t(lang, 'offTopicBadge')}</span>
+                          </div>
+                        )}
+
                         <MarkdownView content={msg.content} />
+
+                        {msg.isOffTopic && msg.offTopicReminder && (
+                          <div className="offtopic-reminder-box">
+                            <Sparkles size={14} className="offtopic-reminder-ico" />
+                            <span>{msg.offTopicReminder}</span>
+                          </div>
+                        )}
 
                         {msg.nextStep && (
                           <div className="ai-next-step-box">
@@ -2596,7 +2914,7 @@ export default function App() {
                       <button
                         type="button"
                         className="topic-open-btn"
-                        onClick={() => handleNewChat(tItem.name)}
+                        onClick={() => handleOpenTopicAutoStart(tItem.name)}
                       >
                         <span>{t(lang, 'open')}</span>
                         <ArrowRight size={14} />
