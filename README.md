@@ -1,15 +1,15 @@
-# NORTH — Personal AI Learning Platform (v0.6.2.6)
+# NORTH — Personal AI Learning Platform (v0.6.2.7)
 
 <p align="center">
   <img src="public/logo.png" alt="NORTH logo" width="120" height="120" style="border-radius:28px;box-shadow:0 16px 32px rgba(14,58,97,.3)">
   <h1 align="center">NORTH — Personal AI Learning Platform</h1>
-  <p align="center"><b>v0.6.2.6</b> · Desktop app (Tauri 2 + React + Vite) for one-on-one AI tutoring.<br>BYOK — bring your own API key, no server NORTH, no built-in AI.</p>
+  <p align="center"><b>v0.6.2.7</b> · Desktop app (Tauri 2 + React + Vite) for one-on-one AI tutoring.<br>BYOK — bring your own API key, no server NORTH, no built-in AI.</p>
   <p align="center">
     <img alt="License" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%20(Apple%20Silicon)-blue?style=flat-square">
     <img alt="Build Windows" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/windows.yml?label=Windows%20build&style=flat-square">
     <img alt="Build macOS" src="https://img.shields.io/github/actions/workflow/status/Al-Ghifari-ai/NORTH/macos.yml?label=macOS%20build&style=flat-square">
-    <img alt="Version" src="https://img.shields.io/badge/version-0.6.2.6-orange?style=flat-square">
+    <img alt="Version" src="https://img.shields.io/badge/version-0.6.2.7-orange?style=flat-square">
   </p>
 </p>
 
@@ -53,7 +53,19 @@
 
 ---
 
-## ✨ Key Features v0.6.2.6
+## ✨ Key Features v0.6.2.7
+
+### 🏔️ Clean High-Res Welcome Screen
+- `public/welcome-clean.jpg` (native 2720×1530) with zero overlapping text/button artifacts.
+- Removed cluttering tagline, leaving a single clean frosted-glass **Mulai** button.
+
+### 🧭 Centered Onboarding & Crisp High-Res App Icons
+- Onboarding card cleanly centered vertically and horizontally on all window sizes.
+- Rebuilt high-resolution icons (`icon.ico` up to 256px, Retina `icon.icns` up to 1024px, `icon.png`, and `logo.png`) so the app icon stays sharp in taskbar, title bar, and Dock.
+
+### 👤 Redesigned My Account + Custom Profile Photo
+- Clean editorial profile layout matching NORTH's sky-and-glass aesthetic.
+- Upload a custom profile photo directly from local files (auto-cropped & synced to the sidebar avatar), plus edit display name, bio, and avatar color.
 
 ### 🔌 Fixed AI Provider Connectivity
 - **Gemini, NVIDIA NIM, and OpenAI** streaming/chat connections fixed (fallback to Tauri proxy when CORS blocks).
@@ -65,17 +77,8 @@ Indonesia, English, 日本語, 한국어, 中文, Español, Français, Deutsch, 
 ### 🌗 Dark Mode Dropdown Fix
 Dark/light/system theme selector fixed; dropdown rendering correct in dark mode.
 
-### 🏔️ Native 8K Welcome Screen
-- `public/welcome-8k.png` used as the native welcome background (high resolution, no upscaling).
-- Wordmark exact + layered animation (letter intro, cloud reveal) + glass **Mulai** button with "Button to Progress" animation.
-- 26 animation types across the app (Search Expand, playful Copy/Save, quiz, mountain path, etc.).
-
-### 👤 Clickable My Account Profile
-- Profile card is now clickable → opens **Edit Onboarding** directly.
-- Shows focus topic, level, learning goal, explanation style, daily target.
-
 ### 🎨 2720×1530 Sharp Backgrounds
-Native-resolution backgrounds (`bg-welcome.jpg`, `bg-setup.jpg`, `bg-app.jpg`) — no `transform: scale` blur.
+Native-resolution backgrounds (`welcome-clean.jpg`, `bg-setup.jpg`, `bg-app.jpg`) — no `transform: scale` blur.
 
 ### 🤖 13 AI Providers
 | Provider | Template ID | Base URL | Notes |
@@ -138,24 +141,24 @@ After explaining, tutor **stops** and shows:
 
 ## 📥 Download & Install
 
-### 📦 v0.6.2.6 (Latest)
+### 📦 v0.6.2.7 (Latest)
 
 | Platform | File | Notes |
 |----------|------|-------|
-| **Windows 10/11 (x64)** | `NORTH-0.6.2.6-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.6-macos-apple-silicon.dmg` | DMG installer |
+| **Windows 10/11 (x64)** | `NORTH-0.6.2.7-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.2.7-macos-apple-silicon.dmg` | DMG installer |
 
-> Download from **Releases** on GitHub. If 404, grab from **Actions → Artifacts** (`NORTH-0.6.2.6-windows-x64` / `NORTH-0.6.2.6-macos-apple-silicon`).
+> Download from **Releases** on GitHub. If 404, grab from **Actions → Artifacts** (`NORTH-0.6.2.7-windows-x64` / `NORTH-0.6.2.7-macos-apple-silicon`).
 
 ### 🔄 Installation
 
 #### Windows
-1. Download `NORTH-0.6.2.6-windows-x64.exe`
+1. Download `NORTH-0.6.2.7-windows-x64.exe`
 2. Run installer (NSIS) → follow wizard
 3. Open **NORTH** from Start Menu / Desktop
 
 #### macOS (Apple Silicon M1/M2/M3)
-1. Download `NORTH-0.6.2.6-macos-apple-silicon.dmg`
+1. Download `NORTH-0.6.2.7-macos-apple-silicon.dmg`
 2. Open DMG → drag **NORTH.app** to **Applications**
 3. Open from Launchpad / Applications
 4. If "cannot be opened because the developer cannot be verified":  
@@ -175,7 +178,7 @@ cd NORTH
 npm install
 npm run tauri dev                          # development (hot reload)
 npm run tauri build -- --bundles nsis       # production → NSIS
-# Output: src-tauri/target/release/bundle/nsis/NORTH-0.6.2.6-windows-x64.exe
+# Output: src-tauri/target/release/bundle/nsis/NORTH-0.6.2.7-windows-x64.exe
 ```
 
 **macOS:** add Xcode Command Line Tools (`xcode-select --install`)
@@ -185,7 +188,7 @@ cd NORTH
 npm install
 npm run tauri dev                                                          # development
 npm run tauri build -- --target aarch64-apple-darwin --bundles dmg,app      # production → DMG
-# Output: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/NORTH-0.6.2.6-macos-apple-silicon.dmg
+# Output: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/NORTH-0.6.2.7-macos-apple-silicon.dmg
 ```
 
 > Installers are **not committed** to the repo. Build from source or download from **Actions Artifacts / Releases**.
@@ -197,41 +200,38 @@ npm run tauri build -- --target aarch64-apple-darwin --bundles dmg,app      # pr
 ```
 NORTH/
 ├── public/
-│   ├── logo.png                 # Mountain logo
-│   ├── north-wordmark.png       # Exact wordmark
-│   ├── bg-welcome.jpg           # Welcome background 2720×1530
+│   ├── logo.png                 # High-res mountain logo (512×512)
+│   ├── welcome-clean.jpg        # Clean native welcome background 2720×1530
 │   ├── bg-setup.jpg             # Setup/Provider background 2720×1530
 │   ├── bg-app.jpg               # Chat/App background 2720×1530
-│   ├── welcome-8k.png           # Native 8K welcome screen
-│   ├── welcome-clouds.png       # Front clouds (animation)
 │   └── mountain-clean.png       # Clean mountain illustration
 ├── docs/screenshots/            # UI screenshots for README
 ├── src/
-│   ├── App.jsx                  # Main UI: Welcome, Provider, Onboarding, Chat, Quiz, Progress, Profile, Settings, Data
+│   ├── App.jsx                  # Main UI: Welcome, Provider, Onboarding, Chat, Quiz, Progress, Account, Profile, Settings, Data
 │   ├── MountainProgress.jsx     # SVG mountain path (Base Camp → Summit)
 │   ├── QuizCard.jsx             # Slide quiz (one question, locked, feedback, results)
 │   ├── markdown.jsx             # Markdown + KaTeX + highlight.js + Copy
 │   ├── prompts.js               # Tutor system prompt, onboarding, roadmap parser, quiz grounding
 │   ├── providers.js             # 13-provider registry, chat/stream adapters, response parser, Wikipedia search
 │   ├── storage.js               # localStorage (north.*.v2), migration, backup/restore JSON
-│   ├── updater.js               # GitHub Releases API check + Tauri invoke
+│   ├── updater.js               # GitHub Releases API check + Tauri updater
 │   ├── i18n.js                  # 10 languages (ID, EN, JA, KO, ZH, ES, FR, DE, AR, PT)
 │   ├── styles.css               # Sky & Glass design, animations, glassmorphism, responsive
 │   └── main.jsx                 # React entry point
 ├── src-tauri/
 │   ├── src/main.rs              # HTTP proxy backend (reqwest) + check_app_update
 │   ├── build.rs                 # Build script
-│   ├── tauri.conf.json          # productName "NORTH", version 0.6.6, CSP, NSIS + DMG + updater
+│   ├── tauri.conf.json          # productName "NORTH", version 0.6.7, CSP, NSIS + DMG + updater
 │   ├── Cargo.toml / Cargo.lock
 │   ├── capabilities/default.json
 │   └── icons/
-│       ├── icon.icns            # macOS Apple Silicon
-│       ├── icon.ico             # Windows
-│       └── 128x128.png / @2x.png / 32x32.png
+│       ├── icon.icns            # macOS Apple Silicon (Retina up to 1024px)
+│       ├── icon.ico             # Windows (multi-res 16–256px)
+│       └── icon.png / 128x128.png / 128x128@2x.png / 32x32.png
 ├── .github/workflows/
 │   ├── windows.yml              # Windows x64 build (NSIS) + auto Release
 │   └── macos.yml                # macOS Apple Silicon build (DMG) + auto Release
-├── package.json                 # version 0.6.6
+├── package.json                 # version 0.6.7
 ├── vite.config.js
 ├── index.html
 ├── .gitignore
@@ -295,18 +295,22 @@ NORTH/
 
 ## 📦 Releases
 
-### v0.6.2.6 (Latest)
+### v0.6.2.7 (Latest)
+- **Clean Welcome Screen** — replaced with `welcome-clean.jpg` (2720×1530), removed tagline, fixed overlapping Mulai button
+- **Centered Onboarding** — onboarding card balanced vertically and horizontally
+- **Redesigned My Account + Profile Photo Upload** — cleaner editorial profile layout with local image upload synced to the sidebar avatar
+- **High-Res App Icons** — rebuilt Windows `.ico` (16–256px), macOS Retina `.icns` (16–1024px), `icon.png`, and `logo.png` from 2048×2048 source
+
+**Download:**
+- Windows: `NORTH-0.6.2.7-windows-x64.exe`
+- macOS: `NORTH-0.6.2.7-macos-apple-silicon.dmg`
+
+### v0.6.2.6
 - **Fixed AI provider connectivity** — Gemini, NVIDIA NIM, OpenAI streaming/chat
 - **Full 10-language i18n** — switchable in Settings
 - **Dark mode dropdown fix** — correct rendering in dark theme
-- **Native 8K welcome screen** — `welcome-8k.png` high-res background
-- **Clickable My Account profile** → opens Edit Onboarding
-- Welcome wordmark + layered animation + glass Mulai button (26 animation types)
+- **Clickable My Account profile**
 - Slide quiz locked & grounded + daily roadmap + Markdown/KaTeX renderer
-
-**Download:**
-- Windows: `NORTH-0.6.2.6-windows-x64.exe`
-- macOS: `NORTH-0.6.2.6-macos-apple-silicon.dmg`
 
 ### v0.6.2.5 — 2026-12-18
 - Exact welcome wordmark, frosted glass light/dark mode, white Buat Kuis, chat animations, GitHub Releases auto-updater
@@ -323,13 +327,13 @@ NORTH/
 
 | Workflow | Artifact Name | File |
 |----------|---------------|------|
-| Windows installer (x64) | `NORTH-0.6.2.6-windows-x64` | `.exe` (NSIS) |
-| macOS installer (Apple Silicon M-Series) | `NORTH-0.6.2.6-macos-apple-silicon` | `.dmg` |
+| Windows installer (x64) | `NORTH-0.6.2.7-windows-x64` | `.exe` (NSIS) |
+| macOS installer (Apple Silicon M-Series) | `NORTH-0.6.2.7-macos-apple-silicon` | `.dmg` |
 
 ---
 
 <p align="center">
-  <b>NORTH v0.6.2.6</b> — Built with Tauri 2 + React 18 + Vite 5 + Rust.<br>
+  <b>NORTH v0.6.2.7</b> — Built with Tauri 2 + React 18 + Vite 5 + Rust.<br>
   Mountain logo & design by the owner. AI tutor by professional <i>system prompt</i>.<br>
   <br>
   <a href="https://github.com/Al-Ghifari-ai/NORTH/issues">Report Bug</a> · 

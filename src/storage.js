@@ -38,6 +38,7 @@ export const DEFAULT_ACCOUNT = {
   displayName: '',
   bio: '',
   avatarColor: '#1d4ed8',
+  avatarDataUrl: '',
   joinedAt: todayISO(),
 };
 

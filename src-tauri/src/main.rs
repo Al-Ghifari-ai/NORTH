@@ -143,7 +143,7 @@ async fn check_app_update(current_version: String) -> Result<UpdateCheckResult, 
 
     let res = client
         .get(GITHUB_RELEASES_API)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.6")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.7")
         .header(ACCEPT, "application/vnd.github+json")
         .send()
         .await
@@ -219,7 +219,7 @@ async fn download_and_install_update(
 
     let res = client
         .get(&download_url)
-        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.6")
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.6.2.7")
         .send()
         .await
         .map_err(|e| format!("Gagal mengunduh pembaruan: {e}"))?;

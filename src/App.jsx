@@ -30,6 +30,7 @@ import {
   X,
   ShieldCheck,
   Edit3,
+  Camera,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection } from './providers.js';
@@ -268,6 +269,8 @@ export default function App() {
   const [acctNameDraft, setAcctNameDraft] = useState('');
   const [acctBioDraft, setAcctBioDraft] = useState('');
   const [acctColorDraft, setAcctColorDraft] = useState('#1d4ed8');
+  const [acctPhotoDraft, setAcctPhotoDraft] = useState('');
+  const avatarFileInputRef = useRef(null);
   const [selectedTopicName, setSelectedTopicName] = useState(
     () => loadState().progress.topics[0]?.name || 'Artificial Intelligence'
   );
@@ -891,6 +894,31 @@ export default function App() {
     );
   }
 
+  function handleAvatarFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        setAcctPhotoDraft(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  }
+
   function handleExportData() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -906,17 +934,17 @@ export default function App() {
      ======================================================================== */
   if (state.screen === 'welcome') {
     return (
-      <div className="welcome-scene welcome-scene-8k">
-        {/* Untouched native 8K (7680x4320) Welcome background with zero quality reduction */}
+      <div className="welcome-scene welcome-scene-clean">
+        {/* Clean full-resolution Welcome background without baked-in tagline or button */}
         <img
-          src="/welcome-8k.png"
+          src="/welcome-clean.jpg"
           alt="Welcome to the NORTH"
-          className="welcome-8k-img"
+          className="welcome-clean-img"
           draggable="false"
         />
 
-        {/* Interactive frosted-glass Mulai trigger aligned precisely over the 8K CTA */}
-        <div className="welcome-cta-stack welcome-cta-8k">
+        {/* Single crisp frosted-glass Mulai button */}
+        <div className="welcome-cta-stack welcome-cta-clean">
           <button
             type="button"
             className={`welcome-start-btn ${
@@ -1459,7 +1487,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.6</span>
+                  <span className="settings-pill-badge">v0.6.2.7</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -1708,16 +1736,24 @@ export default function App() {
                 updateState({ activeTab: 'account' });
               }}
             >
-              <span
-                className="account-avatar"
-                style={{
-                  background: state.account?.avatarColor || '#1d4ed8',
-                  borderColor: 'rgba(255,255,255,0.45)',
-                  color: '#ffffff',
-                }}
-              >
-                {(state.account?.displayName || t(lang, 'defaultDisplayName')).slice(0, 1).toUpperCase()}
-              </span>
+              {state.account?.avatarDataUrl ? (
+                <img
+                  src={state.account.avatarDataUrl}
+                  alt=""
+                  className="account-avatar account-avatar-img"
+                />
+              ) : (
+                <span
+                  className="account-avatar"
+                  style={{
+                    background: state.account?.avatarColor || '#1d4ed8',
+                    borderColor: 'rgba(255,255,255,0.45)',
+                    color: '#ffffff',
+                  }}
+                >
+                  {(state.account?.displayName || t(lang, 'defaultDisplayName')).slice(0, 1).toUpperCase()}
+                </span>
+              )}
               {!collapsed && (
                 <div style={{ textAlign: 'left', minWidth: 0 }}>
                   <div className="account-name">
@@ -2174,47 +2210,83 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB: MY ACCOUNT (DEDICATED ACCOUNT PROFILE SUMMARY) */}
+        {/* TAB: MY ACCOUNT (REFINED EDITORIAL PROFILE + PHOTO UPLOAD) */}
         {state.activeTab === 'account' && (
           <div className="progress-scroll-area">
-            <div className="inner-panel-card account-panel-card anim-card-scale-in">
-              <div className="account-hero">
-                <div className="account-hero-left">
-                  <div
-                    className="account-hero-avatar"
-                    style={{ background: state.account?.avatarColor || '#1d4ed8' }}
-                  >
-                    {(state.account?.displayName?.trim() || t(lang, 'defaultDisplayName'))
-                      .slice(0, 2)
-                      .toUpperCase()}
+            <div className="inner-panel-card acct-card anim-card-scale-in">
+              <div
+                className="acct-banner"
+                style={{
+                  background: `linear-gradient(135deg, ${state.account?.avatarColor || '#1d4ed8'}38 0%, rgba(255,255,255,0.12) 100%)`,
+                }}
+              />
+
+              <div className="acct-header-row">
+                <div className="acct-identity">
+                  <div className="acct-avatar-shell">
+                    {(editingAccount ? acctPhotoDraft : state.account?.avatarDataUrl) ? (
+                      <img
+                        src={editingAccount ? acctPhotoDraft : state.account.avatarDataUrl}
+                        alt=""
+                        className="acct-avatar-photo"
+                      />
+                    ) : (
+                      <div
+                        className="acct-avatar-initials"
+                        style={{
+                          background: editingAccount
+                            ? acctColorDraft
+                            : state.account?.avatarColor || '#1d4ed8',
+                        }}
+                      >
+                        {(
+                          (editingAccount ? acctNameDraft : state.account?.displayName)?.trim() ||
+                          t(lang, 'defaultDisplayName')
+                        )
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+                    {editingAccount && (
+                      <button
+                        type="button"
+                        className="acct-avatar-cam-btn"
+                        onClick={() => avatarFileInputRef.current?.click()}
+                        title={t(lang, 'uploadPhotoBtn')}
+                      >
+                        <Camera size={14} />
+                      </button>
+                    )}
                   </div>
-                  <div>
-                    <div className="account-name-row">
-                      <h2 className="progress-title" style={{ margin: 0 }}>
+
+                  <div className="acct-identity-text">
+                    <div className="acct-name-line">
+                      <h2 className="acct-display-name">
                         {state.account?.displayName?.trim() || t(lang, 'defaultDisplayName')}
                       </h2>
-                      <span className="account-local-badge">
-                        <ShieldCheck size={13} />
+                      <span className="acct-status-pill">
+                        <span className="acct-status-dot" />
                         <span>{t(lang, 'localMode')}</span>
                       </span>
                     </div>
-                    <p className="account-bio-text">
+                    <p className="acct-bio">
                       {state.account?.bio?.trim() || t(lang, 'defaultBio')}
                     </p>
-                    <div className="account-joined-meta">
-                      {t(lang, 'joinedSince')}: {state.account?.joinedAt || todayISO()}
-                    </div>
+                    <span className="acct-joined">
+                      {t(lang, 'joinedSince')} {state.account?.joinedAt || todayISO()}
+                    </span>
                   </div>
                 </div>
 
                 {!editingAccount && (
                   <button
                     type="button"
-                    className="btn-white-outline"
+                    className="btn-white-outline acct-edit-trigger"
                     onClick={() => {
                       setAcctNameDraft(state.account?.displayName || '');
                       setAcctBioDraft(state.account?.bio || '');
                       setAcctColorDraft(state.account?.avatarColor || '#1d4ed8');
+                      setAcctPhotoDraft(state.account?.avatarDataUrl || '');
                       setEditingAccount(true);
                     }}
                   >
@@ -2224,28 +2296,63 @@ export default function App() {
                 )}
               </div>
 
+              <input
+                ref={avatarFileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleAvatarFileChange}
+              />
+
               {editingAccount && (
-                <div className="account-edit-box anim-ai-rise">
-                  <div className="account-field">
-                    <label>{t(lang, 'displayNameLabel')}</label>
-                    <input
-                      type="text"
-                      className="onb-custom-input"
-                      placeholder={t(lang, 'defaultDisplayName')}
-                      value={acctNameDraft}
-                      onChange={(e) => setAcctNameDraft(e.target.value)}
-                    />
+                <div className="acct-editor anim-ai-rise">
+                  <div className="acct-photo-row">
+                    <span className="acct-field-label">{t(lang, 'photoLabel')}</span>
+                    <div className="acct-photo-actions">
+                      <button
+                        type="button"
+                        className="btn-white-outline"
+                        onClick={() => avatarFileInputRef.current?.click()}
+                      >
+                        <Camera size={14} />
+                        <span>{t(lang, 'uploadPhotoBtn')}</span>
+                      </button>
+                      {acctPhotoDraft && (
+                        <button
+                          type="button"
+                          className="btn-white-outline"
+                          onClick={() => setAcctPhotoDraft('')}
+                        >
+                          <Trash2 size={14} />
+                          <span>{t(lang, 'removePhotoBtn')}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="account-field">
-                    <label>{t(lang, 'bioLabel')}</label>
-                    <input
-                      type="text"
-                      className="onb-custom-input"
-                      placeholder={t(lang, 'defaultBio')}
-                      value={acctBioDraft}
-                      onChange={(e) => setAcctBioDraft(e.target.value)}
-                    />
+
+                  <div className="acct-editor-grid">
+                    <div className="account-field">
+                      <label>{t(lang, 'displayNameLabel')}</label>
+                      <input
+                        type="text"
+                        className="onb-custom-input"
+                        placeholder={t(lang, 'defaultDisplayName')}
+                        value={acctNameDraft}
+                        onChange={(e) => setAcctNameDraft(e.target.value)}
+                      />
+                    </div>
+                    <div className="account-field">
+                      <label>{t(lang, 'bioLabel')}</label>
+                      <input
+                        type="text"
+                        className="onb-custom-input"
+                        placeholder={t(lang, 'defaultBio')}
+                        value={acctBioDraft}
+                        onChange={(e) => setAcctBioDraft(e.target.value)}
+                      />
+                    </div>
                   </div>
+
                   <div className="account-field">
                     <label>{t(lang, 'avatarColorLabel')}</label>
                     <div className="avatar-swatch-row">
@@ -2261,6 +2368,7 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+
                   <div className="account-edit-actions">
                     <button
                       type="button"
@@ -2273,6 +2381,7 @@ export default function App() {
                             displayName: acctNameDraft.trim(),
                             bio: acctBioDraft.trim(),
                             avatarColor: acctColorDraft,
+                            avatarDataUrl: acctPhotoDraft,
                           },
                         }));
                         setEditingAccount(false);
@@ -2292,54 +2401,82 @@ export default function App() {
                 </div>
               )}
 
-              <h3 className="topics-section-title" style={{ marginTop: 22 }}>
-                {t(lang, 'accountTitle')}
-              </h3>
-              <p className="progress-subtitle" style={{ marginBottom: 14 }}>
-                {t(lang, 'accountSub')}
-              </p>
-
-              <div className="account-summary-grid">
-                <div className="stat-card">
-                  <div className="stat-value">{state.conversations.length}</div>
-                  <div className="stat-label">{t(lang, 'statConversations')}</div>
+              {/* Clean inline metric strip (no cluttered nested boxes) */}
+              <div className="acct-metrics-strip">
+                <div className="acct-metric">
+                  <span className="acct-metric-val">{state.conversations.length}</span>
+                  <span className="acct-metric-lbl">{t(lang, 'statConversations')}</span>
                 </div>
-                <div className="stat-card">
-                  <div className="stat-value">{state.savedMaterials.length}</div>
-                  <div className="stat-label">{t(lang, 'statSaved')}</div>
+                <div className="acct-metric">
+                  <span className="acct-metric-val">{state.savedMaterials.length}</span>
+                  <span className="acct-metric-lbl">{t(lang, 'statSaved')}</span>
                 </div>
-                <div className="stat-card">
-                  <div className="stat-value">{state.progress.quizTotal || 0}</div>
-                  <div className="stat-label">{t(lang, 'statQuizzes')}</div>
+                <div className="acct-metric">
+                  <span className="acct-metric-val">{state.progress.quizTotal || 0}</span>
+                  <span className="acct-metric-lbl">{t(lang, 'statQuizzes')}</span>
                 </div>
-                <div className="stat-card">
-                  <div className="stat-value" style={{ fontSize: 18 }}>
-                    {activeProvider.name}
-                  </div>
-                  <div className="stat-label">
-                    {activeApiKey || !activeProvider.needsKey
-                      ? t(lang, 'keyConfigured')
-                      : t(lang, 'keyMissing')}
-                  </div>
+                <div className="acct-metric">
+                  <span className="acct-metric-val">{formatMinutes(state.progress.studyMinutes, lang)}</span>
+                  <span className="acct-metric-lbl">{t(lang, 'studyTime')}</span>
                 </div>
               </div>
 
-              <div className="account-quick-footer">
-                <button
-                  type="button"
-                  className="btn-white-outline"
-                  onClick={() => {
-                    setSettingsTab('umum');
-                    updateState({ screen: 'settings' });
-                  }}
-                >
-                  <Settings size={14} />
-                  <span>{t(lang, 'openSettingsBtn')}</span>
-                </button>
-                <button type="button" className="btn-white-outline" onClick={handleExportData}>
-                  <Database size={14} />
-                  <span>{t(lang, 'downloadJsonBtn')}</span>
-                </button>
+              {/* Calm hairline rows matching Profil Belajar & Settings */}
+              <div className="acct-rows">
+                <div className="settings-row">
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{t(lang, 'statProvider')}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                      {activeProvider.name} ·{' '}
+                      {activeApiKey || !activeProvider.needsKey
+                        ? t(lang, 'keyConfigured')
+                        : t(lang, 'keyMissing')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-white-outline"
+                    onClick={() => updateState({ screen: 'provider' })}
+                  >
+                    {t(lang, 'changeBtn')}
+                  </button>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{t(lang, 'languageThemeLabel')}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                      {LANGUAGES.find((l) => l.code === lang)?.label} ·{' '}
+                      {state.settings.theme === 'Gelap'
+                        ? t(lang, 'themeDark')
+                        : state.settings.theme === 'Sistem'
+                          ? t(lang, 'themeSystem')
+                          : t(lang, 'themeLight')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-white-outline"
+                    onClick={() => {
+                      setSettingsTab('umum');
+                      updateState({ screen: 'settings' });
+                    }}
+                  >
+                    {t(lang, 'settings')}
+                  </button>
+                </div>
+
+                <div className="settings-row">
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{t(lang, 'localBackupLabel')}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                      {t(lang, 'storedLocally')}
+                    </div>
+                  </div>
+                  <button type="button" className="btn-white-outline" onClick={handleExportData}>
+                    {t(lang, 'downloadJsonBtn')}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

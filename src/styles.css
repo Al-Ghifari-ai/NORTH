@@ -666,10 +666,9 @@ textarea {
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  display: grid;
+  place-items: center;
+  padding: 28px;
   overflow-y: auto;
 }
 
@@ -3121,4 +3120,259 @@ select.topic-select option {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   11. CLEAN WELCOME SCREEN & REFINED EDITORIAL ACCOUNT PROFILE (v0.6.2.7)
+   ========================================================================== */
+.welcome-scene-clean {
+  padding-bottom: clamp(44px, 8vh, 84px);
+}
+
+.welcome-clean-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+.welcome-cta-clean {
+  z-index: 4;
+  gap: 0;
+}
+
+.account-avatar-img {
+  object-fit: cover;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+}
+
+/* Refined Editorial Account Profile Card */
+.acct-card {
+  padding: 0 28px 24px;
+  overflow: hidden;
+}
+
+.acct-banner {
+  height: 76px;
+  margin: 0 -28px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.acct-header-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: -34px;
+  flex-wrap: wrap;
+}
+
+.acct-identity {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.acct-avatar-shell {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+}
+
+.acct-avatar-photo,
+.acct-avatar-initials {
+  width: 78px;
+  height: 78px;
+  border-radius: 22px;
+  border: 3px solid var(--glass-border);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.2);
+}
+
+.acct-avatar-photo {
+  object-fit: cover;
+  display: block;
+}
+
+.acct-avatar-initials {
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acct-avatar-cam-btn {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid var(--glass-border);
+  background: #0f172a;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.28);
+  transition: transform 0.14s ease;
+}
+
+[data-theme='dark'] .acct-avatar-cam-btn {
+  background: #f8fafc;
+  color: #0b1220;
+}
+
+.acct-avatar-cam-btn:hover {
+  transform: scale(1.08);
+}
+
+.acct-identity-text {
+  padding-top: 38px;
+}
+
+.acct-name-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.acct-display-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.acct-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--glass-inner);
+  border: 1px solid var(--divider);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.acct-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #22c55e;
+}
+
+.acct-bio {
+  margin: 4px 0 2px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.acct-joined {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.acct-edit-trigger {
+  margin-bottom: 4px;
+}
+
+.acct-editor {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--glass-inner);
+  border: 1px solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.acct-photo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.acct-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.acct-photo-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.acct-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+/* Clean inline 4-column metric bar */
+.acct-metrics-strip {
+  margin-top: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.acct-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 16px;
+  border-right: 1px solid var(--divider);
+}
+
+.acct-metric:first-child {
+  padding-left: 0;
+}
+
+.acct-metric:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.acct-metric-val {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.acct-metric-lbl {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.acct-rows {
+  margin-top: 6px;
+}
+
+.acct-rows .settings-row:first-child {
+  border-top: none;
 }
