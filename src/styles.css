@@ -6647,3 +6647,84 @@ select.topic-select option {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* ==========================================================================
+   v0.6.6.1 — POLISH MOTION PACK
+   1) Liquid tab transition  2) Theme orb reveal  3) Send-bubble FLIP
+   4) Quiz result count-up + confetti  5) Press-down feedback
+   ========================================================================== */
+
+/* 1) Liquid tab transition — dipasang di <div class="tab-stage" key={activeTab}> */
+.tab-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: tabStageLiquidIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tabStageLiquidIn {
+  0% { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(6px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* 2) Theme orb reveal — View Transitions API (clip-path dijalankan dari JS) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 3) Send-bubble FLIP — bubble user terbang dari composer ke slotnya */
+@keyframes userBubbleFlyFromComposer {
+  0% { opacity: 0; transform: translate(var(--fly-dx, 0px), var(--fly-dy, 48px)) scale(0.8); filter: blur(3px); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); filter: blur(0); }
+}
+
+.anim-user-fly .user-bubble {
+  animation: userBubbleFlyFromComposer 460ms cubic-bezier(0.2, 0.85, 0.3, 1.06) both;
+}
+
+/* 4) Quiz result confetti (tanpa library) */
+.quiz-result-card { position: relative; overflow: hidden; }
+
+.quiz-confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.quiz-confetti-piece {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  animation: quizConfettiBurst 1150ms cubic-bezier(0.2, 0.8, 0.25, 1) var(--cd, 0ms) both;
+}
+
+@keyframes quizConfettiBurst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--cx, 0px)), calc(-50% + var(--cy, 0px))) rotate(var(--cr, 0deg)); }
+}
+
+/* 5) Press-down feedback — pakai properti `scale` agar tidak menimpa `transform` */
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: scale 140ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  button:not(:disabled):active { scale: 0.97; }
+}
+
+/* Accessibility — hormati preferensi reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .tab-stage { animation: none; }
+  .anim-user-fly .user-bubble { animation: none; }
+  .quiz-confetti-layer { display: none; }
+}

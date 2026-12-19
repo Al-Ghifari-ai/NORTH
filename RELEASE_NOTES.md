@@ -1,21 +1,21 @@
-# NORTH v0.6.6
+# NORTH v0.6.6.1
 
 Release of **NORTH — Personal AI Learning Platform** for Windows (x64) and macOS (Apple Silicon M-Series).
 
-## ✨ What's New in v0.6.6
+## ✨ What's New in v0.6.6.1 — Motion Polish Pack
 
-- **Antigravity Latest Models Out-of-the-Box**: Removed deprecated `gemini-2.5-pro` / `gemini-2.5-flash` defaults so Antigravity connects directly to live Gemini 4 Neon / Hydrogen / Carbon models on first login.
-- **Retry Button Works on Onboarding Analysis**: Clicking **Ulang** after a failed initial onboarding analysis now preserves and re-runs the full analysis instead of losing the prompt.
-- **Playful AI Action Bar + Save/Unsave Toggle**: Added spring/bounce micro-animations on 👍, 👎, Copy, Save, Retry, and Delete — and clicking the Bookmark icon again now cleanly cancels/unsaves.
-- **Instant Update Checks**: Update notifications now check immediately on app launch instead of waiting.
-- **Seamless Settings AI Providers & Custom Router Order**: Removed the nested double-box in Settings → Penyedia AI, restored smooth scrolling to Claude Code & OpenCode, fixed clipped Custom helper text, reordered Custom fields to **Nama Model AI → Base URL → API Key**, and improved live `/models` detection for local routers like 9Router.
-- **Cleaner Dark Mode, Drag-and-Drop Chats & Synced Profile Avatar**: Refined main-chat Dark Mode into clean translucent midnight Liquid Glass matching Settings, replaced sidebar ↑/↓ arrows with smooth mouse drag-and-drop reordering, synced Akun Saya's uploaded photo into Profil Belajar, and fixed Ubah Onboarding's Back button to return directly to Profil Belajar.
+- **Liquid Tab Transition**: Switching between Chat → Progres → Saved Materials → Profil Belajar → Akun Saya now uses a soft fade + slide + blur "liquid" transition instead of an abrupt swap.
+- **Theme Orb Reveal**: Switching Light ↔ Dark (or System) now reveals the new theme with a circular clip-path animation expanding from the toggle (View Transitions API — instant fallback when unsupported).
+- **Send-Bubble FLIP**: Sent message bubbles now fly from the composer to their slot in the chat before the AI starts answering — a real FLIP motion measured from the composer's rectangle.
+- **Quiz Result Count-Up + Confetti**: The quiz result score now counts up smoothly, and scores ≥ 80% trigger a small confetti burst inside the result card (pure CSS, no extra library).
+- **Press-Down Feedback**: Every button now gives a subtle 0.97 press-down scale on pointer-down for faster, more tactile feedback.
+- **Reduced Motion Respected**: All new animations are disabled automatically when the OS requests `prefers-reduced-motion`.
 
 ## 📦 Downloads
 
 | Platform | File | Type |
 | --- | --- | --- |
-| **Windows 10/11 (x64)** | `NORTH-0.6.6-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.6-macos-apple-silicon.dmg` | DMG installer |
+| **Windows 10/11 (x64)** | `NORTH-0.6.6.1-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.6.1-macos-apple-silicon.dmg` | DMG installer |
 
 > Download directly from the **Assets** section below.
