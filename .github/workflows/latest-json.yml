@@ -1,7 +1,9 @@
 name: latest.json
 
-# Membuat latest.json (file yang dibaca updater bawaan app) untuk setiap rilis
-# yang dipublish, jadi auto-update tidak pernah ketinggalan versi.
+# Membuat latest.json (file yang dibaca updater bawaan app) untuk setiap rilis.
+# Catatan: rilis yang dibuat oleh workflow installer memakai GITHUB_TOKEN, jadi
+# event `release: published` TIDAK memicu workflow ini (anti-rekursif GitHub).
+# Karena itu ada trigger push di bawah sebagai cara menjalankan ulang manual.
 # Jalankan manual: Actions -> latest.json -> Run workflow -> isi tag.
 
 on:
