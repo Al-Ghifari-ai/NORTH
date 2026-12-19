@@ -58,7 +58,7 @@ jobs:
             NORTH-0.6.3.2-macos-apple-silicon.app.tar.gz
             NORTH-0.6.3.2-macos-apple-silicon.app.tar.gz.sig
       - name: Publish macOS assets to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: NORTH ${{ github.ref_name }}
