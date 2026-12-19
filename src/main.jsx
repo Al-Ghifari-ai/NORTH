@@ -11,57 +11,29 @@ import 'highlight.js/styles/github.min.css';
 import './styles.css';
 import App from './App.jsx';
 
-// Global error handlers for debugging
-window.addEventListener('error', (e) => {
-  console.error('Global error:', e.message, e.filename, e.lineno, e.colno, e.error);
-});
-window.addEventListener('unhandledrejection', (e) => {
-  console.error('Unhandled rejection:', e.reason);
-});
-console.log('NORTH main.jsx loaded, React version:', React.version);
-
-class ErrorBoundary extends React.Component {
+class RootErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { error: null };
   }
   static getDerivedStateFromError(error) {
-    return { hasError: true, error };
-  }
-  componentDidCatch(error, errorInfo) {
-    console.error('NORTH App Error:', error, errorInfo);
-    this.setState({ errorInfo });
+    return { error };
   }
   render() {
-    if (this.state.hasError) {
-      const err = this.state.error;
-      const msg = err?.message || String(err);
-      const stack = this.state.errorInfo?.componentStack || '';
+    if (this.state.error) {
       return (
-        <div style={{
-          padding: '24px',
-          fontFamily: 'system-ui, sans-serif',
-          color: '#1f2937',
-          background: '#f9fafb',
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center'
-        }}>
-          <h2 style={{margin: '0 0 12px', fontSize: '20px'}}>NORTH gagal dimuat</h2>
-          <pre style={{
-            margin: 0, padding: '16px', background: '#fff',
-            border: '1px solid #e5e7eb', borderRadius: '8px',
-            maxWidth: '90vw', overflow: 'auto', textAlign: 'left',
-            fontSize: '12px', whiteSpace: 'pre-wrap', wordBreak: 'break-word'
-          }}>{msg}\n\n{stack}</pre>
-          <button onClick={() => window.location.reload()} style={{
-            marginTop: '16px', padding: '10px 20px',
-            background: '#2563eb', color: '#fff', border: 'none',
-            borderRadius: '6px', cursor: 'pointer', fontSize: '14px'
-          }}>Coba Muat Ulang</button>
+        <div style={{ padding: 32, fontFamily: 'system-ui, sans-serif', maxWidth: 640, margin: '48px auto', color: '#0f172a' }}>
+          <h2 style={{ marginTop: 0 }}>NORTH mengalami kendala tampilan</h2>
+          <pre style={{ background: '#f1f5f9', padding: 14, borderRadius: 12, overflow: 'auto', fontSize: 13 }}>
+            {String(this.state.error?.stack || this.state.error?.message || this.state.error)}
+          </pre>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{ marginTop: 12, padding: '10px 18px', borderRadius: 10, border: 'none', background: '#0f172a', color: '#fff', cursor: 'pointer' }}
+          >
+            Muat Ulang NORTH
+          </button>
         </div>
       );
     }
@@ -71,8 +43,8 @@ class ErrorBoundary extends React.Component {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ErrorBoundary>
+    <RootErrorBoundary>
       <App />
-    </ErrorBoundary>
+    </RootErrorBoundary>
   </React.StrictMode>
 );

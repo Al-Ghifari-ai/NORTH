@@ -2842,7 +2842,7 @@ const V0632_KEYS = {
   },
 };
 Object.entries(V0632_KEYS).forEach(([code, map]) => {
-  if (STRINGS[code]) Object.assign(STRINGS[code], map);
+  if (DICT[code]) Object.assign(DICT[code], map);
 });
 
 
@@ -2889,5 +2889,5 @@ const V0632_QUIZ_KEYS = {
   },
 };
 Object.entries(V0632_QUIZ_KEYS).forEach(([code, map]) => {
-  if (STRINGS[code]) Object.assign(STRINGS[code], map);
+  if (DICT[code]) Object.assign(DICT[code], map);
 });
