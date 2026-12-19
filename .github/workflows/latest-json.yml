@@ -1,0 +1,127 @@
+name: latest.json
+
+# Membuat latest.json (file yang dibaca updater bawaan app) untuk setiap rilis
+# yang dipublish, jadi auto-update tidak pernah ketinggalan versi.
+# Jalankan manual: Actions -> latest.json -> Run workflow -> isi tag.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag rilis (mis. v0.6.6.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  INPUT_TAG: ${{ inputs.tag }}
+  # Tag dari event release diambil dari env, bukan disisipkan langsung ke
+  # perintah shell (tag bisa berisi karakter khusus).
+  RELEASE_TAG: ${{ github.event.release.tag_name }}
+
+jobs:
+  build-latest-json:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate and upload latest.json
+        run: |
+          set -euo pipefail
+
+          TAG="${INPUT_TAG:-${RELEASE_TAG}}"
+          if [[ ! "$TAG" =~ ^v?[0-9]+\.[0-9]+ ]]; then
+            echo "::error::Tag tidak valid: $TAG"; exit 1
+          fi
+          echo "Tag: $TAG"
+
+          # Versi app dari tauri.conf.json (source of truth), bukan dari tag:
+          # tag v0.6.6.1 -> versi app 0.6.61.
+          VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
+          echo "Version: $VERSION"
+
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)"
+          echo "Release id: $RELEASE_ID"
+
+          TAG="$TAG" RELEASE_ID="$RELEASE_ID" VERSION="$VERSION" python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import datetime
+
+          tag = os.environ['TAG']
+          release_id = os.environ['RELEASE_ID']
+          version = os.environ['VERSION']
+          repo = os.environ['GITHUB_REPOSITORY']
+
+          # Nama file asset utama per platform (tanpa .sig).
+          targets = {
+              'windows-x86_64': 'windows-x64.exe',
+              'darwin-aarch64': 'app.tar.gz',
+          }
+
+          def fetch_bytes(asset_id):
+              res = subprocess.run(
+                  ['gh', 'api', '-H', 'Accept: application/octet-stream',
+                   f'repos/{repo}/releases/assets/{asset_id}'],
+                  check=True, capture_output=True,
+              )
+              return res.stdout
+
+          release = json.loads(subprocess.run(
+              ['gh', 'api', f'repos/{repo}/releases/{release_id}'],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          assets = {a['name']: a['id'] for a in release['assets']}
+
+          platforms = {}
+          for platform, needle in targets.items():
+              matches = [n for n in assets if n.endswith(needle) and not n.endswith('.sig')]
+              if not matches:
+                  print(f'::warning::Asset "{needle}" tidak ada untuk {platform}, dilewati')
+                  continue
+              exe_name = matches[0]
+              sig_name = exe_name + '.sig'
+              if sig_name not in assets:
+                  print(f'::error::Signature "{sig_name}" tidak ditemukan')
+                  raise SystemExit(1)
+              # .sig isi base64 teks signature (format Tauri); updater memakai
+              # teks ini apa adanya di field "signature".
+              platforms[platform] = {
+                  'url': f'https://github.com/{repo}/releases/download/{tag}/{exe_name}',
+                  'signature': fetch_bytes(assets[sig_name]).decode('utf-8'),
+              }
+
+          latest = {
+              'version': version,
+              'notes': release.get('body') or '',
+              'pub_date': release.get('published_at') or datetime.datetime.now(
+                  datetime.timezone.utc
+              ).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'platforms': platforms,
+          }
+
+          with open('latest.json', 'w', encoding='utf-8', newline='\n') as f:
+              json.dump(latest, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+
+          print(f"platforms: {list(platforms)}")
+          print(f"version: {latest['version']}")
+          PY
+
+          gh release upload "$TAG" latest.json --clobber
+          echo "latest.json diupload ke $TAG"
+
+      - name: Verify served latest.json
+        run: |
+          sleep 10
+          SERVED="$(curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json")"
+          echo "$SERVED" | jq -r '"served version: \(.version) | platforms: \(.platforms | keys | join(", "))"'
+          echo "$SERVED" | jq -e --arg v "$VERSION" '.version == $v' > /dev/null \
+            && echo "OK: served latest.json menjalankan versi $VERSION" \
+            || echo "::warning::versi yang dilayani berbeda dari $VERSION"
