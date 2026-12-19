@@ -6648,6 +6648,313 @@ select.topic-select option {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+
+/* === v0.6.7 POLISH: SCROLLBAR, 4K ADAPTIVE LIQUID GLASS, LIVE UPDATE PROGRESS & PLAYFUL BUTTONS === */
+
+/* 1. Settings Modal: enforce bounded grid row height so .settings-right ALWAYS scrolls to bottom */
+.settings-modal {
+  height: min(680px, 85vh) !important;
+  max-height: 85vh !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+
+.settings-left {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-right {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 38, 72, 0.28) transparent;
+}
+
+[data-theme='dark'] .settings-right {
+  scrollbar-color: rgba(186, 214, 255, 0.32) transparent;
+}
+
+.settings-right::-webkit-scrollbar {
+  width: 8px;
+}
+
+.settings-right::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 12px 0;
+}
+
+.settings-right::-webkit-scrollbar-thumb {
+  background: rgba(15, 38, 72, 0.24);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.settings-right::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 38, 72, 0.42);
+  background-clip: padding-box;
+}
+
+[data-theme='dark'] .settings-right::-webkit-scrollbar-thumb {
+  background: rgba(186, 214, 255, 0.26);
+  background-clip: padding-box;
+}
+
+[data-theme='dark'] .settings-right::-webkit-scrollbar-thumb:hover {
+  background: rgba(186, 214, 255, 0.46);
+  background-clip: padding-box;
+}
+
+.settings-body {
+  flex: 1 0 auto !important;
+  padding-bottom: 28px !important;
+}
+
+/* 2. Crisp 4K Custom Wallpaper & Adaptive Liquid Glass Tint */
+[data-custom-bg='true'] .app-shell,
+[data-custom-bg='true'] .bg-settings-screen {
+  image-rendering: high-quality;
+  background-size: cover !important;
+  background-position: center center !important;
+}
+
+[data-custom-bg='true'] {
+  --glass-sidebar: linear-gradient(
+    180deg,
+    rgba(var(--custom-glass-rgb, 240, 246, 255), 0.72) 0%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  --glass-card: rgba(var(--custom-glass-rgb, 244, 248, 255), 0.68);
+  --glass-card-strong: rgba(var(--custom-glass-rgb, 244, 248, 255), 0.80);
+  --glass-border: rgba(255, 255, 255, 0.66);
+}
+
+[data-theme='dark'][data-custom-bg='true'] {
+  --glass-sidebar: linear-gradient(
+    180deg,
+    rgba(var(--custom-glass-rgb, 18, 28, 46), 0.64) 0%,
+    rgba(10, 14, 22, 0.74) 100%
+  );
+  --glass-card: rgba(var(--custom-glass-rgb, 20, 30, 48), 0.58);
+  --glass-card-strong: rgba(var(--custom-glass-rgb, 16, 24, 38), 0.78);
+  --glass-border: rgba(255, 255, 255, 0.16);
+}
+
+[data-custom-bg='true'] .sidebar,
+[data-custom-bg='true'] .settings-modal,
+[data-custom-bg='true'] .composer-box,
+[data-custom-bg='true'] .ai-card,
+[data-custom-bg='true'] .profile-hero-card,
+[data-custom-bg='true'] .acct-card,
+[data-custom-bg='true'] .topbar-pill-btn,
+[data-custom-bg='true'] .quiz-cta-btn {
+  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+}
+
+[data-custom-bg='true'] .sidebar {
+  background: var(--glass-sidebar) !important;
+  backdrop-filter: blur(26px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.35) !important;
+}
+
+[data-custom-bg='true'] .settings-modal {
+  background: var(--glass-card-strong) !important;
+  backdrop-filter: blur(28px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.35) !important;
+}
+
+[data-custom-bg='true'] .ai-card,
+[data-custom-bg='true'] .composer-box {
+  background: var(--glass-card) !important;
+  backdrop-filter: blur(24px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+}
+
+[data-theme='dark'][data-custom-bg='true'] .ai-card {
+  background: rgba(var(--custom-glass-rgb, 18, 26, 40), 0.66) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme='dark'][data-custom-bg='true'] .composer-box {
+  background: rgba(var(--custom-glass-rgb, 18, 26, 40), 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* 3. Live Update Progress Bar inside Update Toast */
+.update-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(15, 38, 72, 0.12);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+[data-theme='dark'] .update-progress-track {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #22c55e);
+  transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 4. Playful Spring Micro-Animations on Buttons & Interactive Controls */
+.btn-primary,
+.btn-white-outline,
+.new-chat-btn,
+.quiz-cta-btn,
+.topbar-pill-btn,
+.settings-nav-btn,
+.sidebar-nav-btn,
+.settings-back-btn,
+.update-btn-primary,
+.update-btn-later,
+.whatsnew-cta-btn,
+.provider-card-btn,
+.acct-edit-btn {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.22s ease,
+              background-color 0.2s ease,
+              border-color 0.2s ease,
+              color 0.2s ease !important;
+}
+
+.btn-primary:hover,
+.new-chat-btn:hover,
+.quiz-cta-btn:hover,
+.update-btn-primary:hover,
+.whatsnew-cta-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(15, 38, 72, 0.18);
+}
+
+.btn-white-outline:hover,
+.topbar-pill-btn:hover,
+.settings-back-btn:hover,
+.update-btn-later:hover,
+.acct-edit-btn:hover {
+  transform: translateY(-1.5px) scale(1.02);
+}
+
+.settings-nav-btn:hover,
+.sidebar-nav-btn:hover {
+  transform: translateX(3px);
+}
+
+.btn-primary:active,
+.btn-white-outline:active,
+.new-chat-btn:active,
+.quiz-cta-btn:active,
+.topbar-pill-btn:active,
+.settings-nav-btn:active,
+.sidebar-nav-btn:active,
+.settings-back-btn:active,
+.update-btn-primary:active,
+.update-btn-later:active,
+.whatsnew-cta-btn:active,
+.acct-edit-btn:active {
+  transform: scale(0.95) !important;
+}
+
+
+/* === v0.6.7 UI POLISH: PORTAL MODEL DROPDOWN & HARMONIZED LIQUID GLASS PILLS === */
+
+/* Harmonize .ph-active-chip and status badges so they are rounded translucent Liquid Glass pills (never boxy white strips) */
+.ph-active-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  margin-bottom: 10px !important;
+  background: rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(18px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.56) !important;
+  box-shadow: 0 4px 14px rgba(15, 38, 72, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  color: var(--ink) !important;
+}
+
+[data-theme='dark'] .ph-active-chip {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: rgba(241, 245, 249, 0.92) !important;
+}
+
+.lp-topic-pill,
+.inline-quiz-badge,
+.settings-pill-badge {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.38) !important;
+  backdrop-filter: blur(16px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(155%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.56) !important;
+}
+
+[data-theme='dark'] .lp-topic-pill,
+[data-theme='dark'] .inline-quiz-badge,
+[data-theme='dark'] .settings-pill-badge {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.ph-active-tag {
+  border-radius: 999px !important;
+  padding: 3px 10px !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(16, 185, 129, 0.26) !important;
+}
+
+/* Floating Portal Model Select Menu: never clipped, smooth visible scrollbar, cohesive Liquid Glass */
+.glass-select-portal {
+  position: fixed !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding: 6px !important;
+  border-radius: 16px !important;
+  background: rgba(244, 249, 255, 0.88) !important;
+  backdrop-filter: blur(28px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.84) !important;
+  box-shadow: 0 18px 44px rgba(15, 38, 72, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 38, 72, 0.26) transparent;
+}
+
+.glass-select-portal::-webkit-scrollbar {
+  width: 7px;
+}
+
+.glass-select-portal::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 6px 0;
+}
+
+.glass-select-portal::-webkit-scrollbar-thumb {
+  background: rgba(15, 38, 72, 0.26);
+  border-radius: 999px;
+}
+
+[data-theme='dark'] .glass-select-portal {
+  background: rgba(15, 23, 42, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  scrollbar-color: rgba(186, 214, 255, 0.30) transparent;
+}
+
+[data-theme='dark'] .glass-select-portal::-webkit-scrollbar-thumb {
+  background: rgba(186, 214, 255, 0.30);
+}
+
 /* ==========================================================================
    v0.6.6.1 — POLISH MOTION PACK
    1) Liquid tab transition  2) Theme orb reveal  3) Send-bubble FLIP

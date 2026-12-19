@@ -44,7 +44,7 @@ import {
   ThumbsUp,
   ThumbsDown,
 } from 'lucide-react';
-import { loadState, saveState, resetState, todayISO } from './storage.js';
+import { loadState, saveState, resetState, todayISO, saveMediaAsset, loadMediaAsset } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
 import {
   buildTutorSystemPrompt,
@@ -61,6 +61,7 @@ import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
 import ProvidersHub from './ProvidersHub.jsx';
 import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate } from './updater.js';
+import { extractDocumentContent } from './docParser.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
 
@@ -312,6 +313,8 @@ export default function App() {
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState(0);
+  const [updatePhase, setUpdatePhase] = useState('');
   const [updateStatusMsg, setUpdateStatusMsg] = useState('');
 
   const chatEndRef = useRef(null);
@@ -388,15 +391,24 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Sync custom local background globally so Settings & App Shell update immediately
+  // Sync custom local background & adaptive Liquid Glass tint globally
   useEffect(() => {
     const customBg = state.settings?.customBgDataUrl;
-    if (customBg) {
+    const tintRgb = state.settings?.customBgTintRgb;
+    if (customBg && customBg !== 'idb://custom_bg') {
       document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
+      document.documentElement.setAttribute('data-custom-bg', 'true');
+      if (tintRgb) {
+        document.documentElement.style.setProperty('--custom-glass-rgb', tintRgb);
+      } else {
+        document.documentElement.style.removeProperty('--custom-glass-rgb');
+      }
     } else {
       document.documentElement.style.removeProperty('--custom-bg-image');
+      document.documentElement.style.removeProperty('--custom-glass-rgb');
+      document.documentElement.removeAttribute('data-custom-bg');
     }
-  }, [state.settings?.customBgDataUrl]);
+  }, [state.settings?.customBgDataUrl, state.settings?.customBgTintRgb]);
 
   // Global Working Keyboard Shortcuts (Windows Ctrl + macOS ⌘)
   useEffect(() => {
@@ -916,35 +928,113 @@ export default function App() {
     showToast?.(t(lang, 'stoppedByUser'));
   }
 
+  async function attachImageFiles(files, sourceLabel = '') {
+    let added = 0;
+    for (const file of files.slice(0, 4)) {
+      if (!file || !(file.type || '').startsWith('image/')) continue;
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Gagal membaca gambar'));
+          reader.onload = () => {
+            const raw = String(reader.result || '');
+            if (!raw) return reject(new Error('Gambar kosong'));
+            const img = new Image();
+            img.onerror = () => resolve(raw);
+            img.onload = () => {
+              try {
+                const maxW = 1600;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                const mime = file.type === 'image/png' && file.size < 900 * 1024 ? 'image/png' : 'image/jpeg';
+                resolve(canvas.toDataURL(mime, 0.88));
+              } catch {
+                resolve(raw);
+              }
+            };
+            img.src = raw;
+          };
+          reader.readAsDataURL(file);
+        });
+        const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        const safeName =
+          file.name && file.name !== 'image.png'
+            ? file.name
+            : `clipboard-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.${ext}`;
+        setAttachments((prev) => [
+          ...prev,
+          { id: `att-${Date.now()}-${Math.random()}`, kind: 'image', name: safeName, dataUrl },
+        ]);
+        added += 1;
+      } catch {
+        // Skip unreadable image silently
+      }
+    }
+    if (added > 0) {
+      setComposerExpanded(true);
+      if (sourceLabel) showToast?.(sourceLabel);
+    }
+    return added;
+  }
+
   async function handleAttachImages(e) {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     setAttachMenuOpen(false);
-    for (const file of files.slice(0, 4)) {
-      if (!file.type.startsWith('image/')) continue;
-      const dataUrl = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const maxW = 1280;
-            const scale = img.width > maxW ? maxW / img.width : 1;
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL('image/jpeg', 0.84));
-          };
-          img.src = String(reader.result || '');
-        };
-        reader.readAsDataURL(file);
-      });
-      setAttachments((prev) => [
-        ...prev,
-        { id: `att-${Date.now()}-${Math.random()}`, kind: 'image', name: file.name, dataUrl },
-      ]);
+    await attachImageFiles(files);
+  }
+
+  async function handleComposerPaste(e) {
+    const cd = e.clipboardData || window.clipboardData;
+    if (!cd) return;
+    const imageFiles = [];
+    if (cd.items && cd.items.length) {
+      for (const item of Array.from(cd.items)) {
+        if (item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) imageFiles.push(f);
+        }
+      }
+    }
+    if (imageFiles.length === 0 && cd.files && cd.files.length) {
+      for (const f of Array.from(cd.files)) {
+        if (f.type && f.type.startsWith('image/')) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      await attachImageFiles(
+        imageFiles,
+        imageFiles.length > 1
+          ? `${imageFiles.length} gambar ditempel dari clipboard`
+          : 'Gambar ditempel dari clipboard'
+      );
+      composerInputRef.current?.focus();
     }
   }
+
+  // Allow Ctrl+V / Cmd+V image paste anywhere in Chat view
+  useEffect(() => {
+    if (state.screen !== 'app' || state.activeTab !== 'chat') return;
+    const onWinPaste = (e) => {
+      if (e.defaultPrevented) return;
+      const target = e.target;
+      if (target && target.classList && target.classList.contains('composer-input')) return;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      handleComposerPaste(e);
+    };
+    window.addEventListener('paste', onWinPaste);
+    return () => window.removeEventListener('paste', onWinPaste);
+  }, [state.screen, state.activeTab]);
 
   async function handleAttachFiles(e, isFolder = false) {
     const files = Array.from(e.target.files || []);
@@ -979,21 +1069,41 @@ export default function App() {
     }
 
     for (const file of files.slice(0, 4)) {
-      let textContent = '';
-      try {
-        const raw = await file.text();
-        if (raw && !raw.includes('\u0000')) {
-          textContent = raw.slice(0, 12000);
-        } else {
-          textContent = `[Binary file attached: ${file.name} (${Math.round(file.size / 1024)} KB)]`;
-        }
-      } catch {
-        textContent = `[File attached: ${file.name}]`;
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      if (ext === 'pdf' || ext === 'docx' || ext === 'pptx' || ext === 'xlsx') {
+        showToast?.(`Membaca isi ${file.name}…`);
       }
-      setAttachments((prev) => [
-        ...prev,
-        { id: `att-${Date.now()}-${Math.random()}`, kind: 'file', name: file.name, textContent },
-      ]);
+      const parsed = await extractDocumentContent(file);
+      const labelName =
+        parsed.pageCount > 0 ? `${file.name} (${parsed.pageCount} hal)` : file.name;
+      setAttachments((prev) => {
+        const next = [
+          ...prev,
+          {
+            id: `att-${Date.now()}-${Math.random()}`,
+            kind: 'file',
+            name: labelName,
+            textContent: parsed.textContent,
+          },
+        ];
+        if (Array.isArray(parsed.renderedImages) && parsed.renderedImages.length > 0) {
+          for (const imgObj of parsed.renderedImages) {
+            next.push({
+              id: `att-${Date.now()}-${Math.random()}`,
+              kind: 'image',
+              name: imgObj.name,
+              dataUrl: imgObj.dataUrl,
+            });
+          }
+        }
+        return next;
+      });
+      setComposerExpanded(true);
+      if (parsed.pageCount > 0) {
+        showToast?.(`${file.name} siap dianalisis (${parsed.pageCount} halaman)`);
+      } else if (ext === 'docx' || ext === 'pptx' || ext === 'xlsx') {
+        showToast?.(`${file.name} siap dianalisis`);
+      }
     }
   }
 
@@ -1568,21 +1678,58 @@ export default function App() {
     showToast(t(lang, 'deletedMsgToast'));
   }
 
+  // Hydrate persistent high-res avatar & 4K custom background from IndexedDB on startup
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [savedAvatar, savedBg] = await Promise.all([
+        loadMediaAsset('avatar'),
+        loadMediaAsset('custom_bg'),
+      ]);
+      if (!alive) return;
+      updateState((prev) => {
+        const needAvatar =
+          savedAvatar &&
+          (!prev.account?.avatarDataUrl || prev.account.avatarDataUrl === 'idb://avatar');
+        const needBg =
+          savedBg &&
+          (!prev.settings?.customBgDataUrl || prev.settings.customBgDataUrl === 'idb://custom_bg');
+        if (!needAvatar && !needBg) return prev;
+        return {
+          ...prev,
+          account: needAvatar ? { ...prev.account, avatarDataUrl: savedAvatar } : prev.account,
+          settings: needBg ? { ...prev.settings, customBgDataUrl: savedBg } : prev.settings,
+        };
+      });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Immediate automatic update check on launch (with 1 fast retry if network wasn't ready yet)
   useEffect(() => {
     let active = true;
-    (async () => {
+    let retryTimer = null;
+    async function runCheck(allowRetry) {
       try {
         const res = await checkForUpdate();
         if (active && res?.hasUpdate) {
           setUpdateInfo(res);
           setUpdateDismissed(false);
+          return;
         }
       } catch {
-        // Silent when offline or no release published yet
+        // Retry once quickly if startup network isn't ready
       }
-    })();
+      if (active && allowRetry) {
+        retryTimer = setTimeout(() => runCheck(false), 3000);
+      }
+    }
+    runCheck(true);
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 
@@ -1613,11 +1760,34 @@ export default function App() {
   async function handleInstallUpdate() {
     if (!updateInfo || updateInstalling) return;
     setUpdateInstalling(true);
+    setUpdateProgress(4);
+    setUpdatePhase('downloading');
+    let totalBytes = 0;
+    let downloadedBytes = 0;
     try {
-      const res = await downloadAndInstallUpdate(updateInfo);
+      const res = await downloadAndInstallUpdate(updateInfo, (ev) => {
+        if (!ev) return;
+        if (ev.event === 'Started') {
+          totalBytes = Number(ev.data?.contentLength || 0);
+          downloadedBytes = 0;
+          setUpdateProgress(8);
+          setUpdatePhase('downloading');
+        } else if (ev.event === 'Progress') {
+          downloadedBytes += Number(ev.data?.chunkLength || 0);
+          if (totalBytes > 0) {
+            const pct = Math.min(96, Math.max(10, Math.round((downloadedBytes / totalBytes) * 95)));
+            setUpdateProgress(pct);
+          } else {
+            setUpdateProgress((p) => Math.min(92, p + 4));
+          }
+        } else if (ev.event === 'Finished') {
+          setUpdateProgress(100);
+          setUpdatePhase('installing');
+        }
+      });
       if (res?.openedBrowser) {
         showToast('Membuka halaman unduhan rilis GitHub...');
-      } else {
+      } else if (!res?.seamlessInstalled) {
         showToast(
           mac
             ? 'Paket DMG pembaruan sudah dibuka — seret NORTH ke Applications.'
@@ -1628,6 +1798,8 @@ export default function App() {
       showToast(err?.message || 'Gagal mengunduh pembaruan');
     } finally {
       setUpdateInstalling(false);
+      setUpdateProgress(0);
+      setUpdatePhase('');
     }
   }
 
@@ -1652,6 +1824,18 @@ export default function App() {
         <p className="update-toast-desc">
           {t(lang, 'updateBannerDesc')}
         </p>
+        {updateInstalling && (
+          <div className="update-progress-wrap">
+            <div className="update-progress-track">
+              <div className="update-progress-fill" style={{ width: `${Math.max(6, updateProgress)}%` }} />
+            </div>
+            <span className="update-progress-label">
+              {updatePhase === 'installing'
+                ? 'Memasang & memulai ulang...'
+                : `Mengunduh pembaruan... ${updateProgress}%`}
+            </span>
+          </div>
+        )}
         <div className="update-toast-actions">
           <button
             type="button"
@@ -1660,7 +1844,13 @@ export default function App() {
             onClick={handleInstallUpdate}
           >
             <Download size={14} />
-            <span>{updateInstalling ? t(lang, 'updatingBtn') : t(lang, 'updateNowBtn')}</span>
+            <span>
+              {updateInstalling
+                ? updatePhase === 'installing'
+                  ? 'Memasang...'
+                  : `${updateProgress}%`
+                : t(lang, 'updateNowBtn')}
+            </span>
           </button>
           <button
             type="button"
@@ -1676,31 +1866,67 @@ export default function App() {
   }
 
   
+  function extractAmbientRgb(img) {
+    try {
+      const sample = document.createElement('canvas');
+      sample.width = 24;
+      sample.height = 24;
+      const sctx = sample.getContext('2d');
+      sctx.drawImage(img, 0, 0, 24, 24);
+      const data = sctx.getImageData(0, 0, 24, 24).data;
+      let r = 0, g = 0, b = 0, count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+        count += 1;
+      }
+      if (!count) return '';
+      return `${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)}`;
+    } catch {
+      return '';
+    }
+  }
+
   function handleBgFileChange(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
       const img = new Image();
       img.onload = () => {
-        const maxW = 1600;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.80);
+        const tintRgb = extractAmbientRgb(img);
+        // Preserve native 4K sharpness (no blurry 1600px downscale!)
+        let finalUrl = rawDataUrl;
+        if (file.size > 15 * 1024 * 1024 || img.width > 3840) {
+          const maxW = 3840;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          finalUrl = canvas.toDataURL('image/jpeg', 0.94);
+        }
+        saveMediaAsset('custom_bg', finalUrl);
         updateState((prev) => ({
           ...prev,
-          settings: { ...prev.settings, customBgDataUrl: dataUrl },
+          settings: {
+            ...prev.settings,
+            customBgDataUrl: finalUrl,
+            customBgTintRgb: tintRgb,
+          },
         }));
         showToast?.(t(lang, 'customBgActive'));
       };
-      img.src = String(reader.result || '');
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   }
@@ -1724,6 +1950,7 @@ export default function App() {
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         setAcctPhotoDraft(dataUrl);
         if (!editingAccount) {
+          saveMediaAsset('avatar', dataUrl).catch(() => {});
           updateState((prev) => ({ ...prev, account: { ...prev.account, avatarDataUrl: dataUrl } }));
           showToast?.(t(lang, 'saved'));
         }
@@ -2472,7 +2699,11 @@ export default function App() {
                         type="button"
                         className="btn-white-outline"
                         onClick={() => {
-                          setSetting('customBgDataUrl', '');
+                          saveMediaAsset('custom_bg', '').catch(() => {});
+                          updateState((prev) => ({
+                            ...prev,
+                            settings: { ...prev.settings, customBgDataUrl: '', customBgTintRgb: '' },
+                          }));
                           showToast?.('Latar belakang dikembalikan ke default');
                         }}
                       >
@@ -2545,7 +2776,7 @@ export default function App() {
                 <p className="settings-panel-sub">{t(lang, 'aboutSub')}</p>
                 <div className="settings-row">
                   <span>{t(lang, 'appVersionLabel')}</span>
-                  <span className="settings-pill-badge">v0.6.2.10</span>
+                  <span className="settings-pill-badge">v{APP_VERSION}</span>
                 </div>
                 <div className="settings-row">
                   <span>{t(lang, 'storageLabel')}</span>
@@ -2731,16 +2962,16 @@ export default function App() {
             <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
             <ul className="whatsnew-list">
               <li>
-                <span className="whatsnew-ico"><Cpu size={14} /></span>
-                <span>Antigravity langsung deteksi model terbaru (Gemini 4 Neon/Hydrogen) dari awal + Penyedia AI di Pengaturan kini mulus di-scroll tanpa kotak dobel.</span>
+                <span className="whatsnew-ico"><Sparkles size={14} /></span>
+                <span>Baca isi file PDF, DOCX, PPTX & XLSX langsung di chat + tempel gambar Ctrl+V / ⌘V, wallpaper 4K tajam dengan Liquid Glass adaptif, serta dropdown model & badge Pengaturan yang lebih rapi.</span>
               </li>
               <li>
-                <span className="whatsnew-ico"><Sparkles size={14} /></span>
-                <span>Dark Mode chat utama kini lebih bersih & jernih, animasi playful pada aksi AI (👍/👎/simpan toggle), dan drag-and-drop chat dengan mouse.</span>
+                <span className="whatsnew-ico"><Cpu size={14} /></span>
+                <span>Pembaruan Windows jauh lebih cepat dengan progress bar langsung, notifikasi otomatis muncul saat buka aplikasi, dan Penyedia AI kini mulus di-scroll hingga paling bawah.</span>
               </li>
               <li>
                 <span className="whatsnew-ico"><User size={14} /></span>
-                <span>Foto Akun Saya kini sinkron otomatis ke Profil Belajar + tombol batal Ubah Onboarding langsung kembali ke Profil.</span>
+                <span>Foto profil & wallpaper kini tersimpan aman di IndexedDB (tidak hilang saat update) + animasi tombol yang lebih responsif dan playful.</span>
               </li>
             </ul>
             <button
@@ -3537,6 +3768,7 @@ export default function App() {
                     className="composer-input"
                     placeholder={t(lang, 'askPlaceholder')}
                     value={composerText}
+                    onPaste={handleComposerPaste}
                     onFocus={() => setComposerExpanded(true)}
                     onBlur={() => {
                       if (!composerText.trim() && attachments.length === 0) setComposerExpanded(false);
@@ -3920,6 +4152,7 @@ export default function App() {
                       type="button"
                       className="btn-dark-solid"
                       onClick={() => {
+                        saveMediaAsset('avatar', acctPhotoDraft || '').catch(() => {});
                         updateState((prev) => ({
                           ...prev,
                           account: {

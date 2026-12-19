@@ -156,9 +156,97 @@ export function loadState() {
   }
 }
 
+const MEDIA_DB_NAME = 'north_media_db';
+const MEDIA_STORE_NAME = 'assets';
+
+function openMediaDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = indexedDB.open(MEDIA_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
+        db.createObjectStore(MEDIA_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveMediaAsset(key, value) {
+  try {
+    const db = await openMediaDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite');
+      if (value) tx.objectStore(MEDIA_STORE_NAME).put(value, key);
+      else tx.objectStore(MEDIA_STORE_NAME).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore in non-browser/test environments
+  }
+}
+
+export async function loadMediaAsset(key) {
+  try {
+    const db = await openMediaDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
+      const req = tx.objectStore(MEDIA_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result || '');
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return '';
+  }
+}
+
 export function saveState(state) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Offload large data URLs to IndexedDB so localStorage NEVER hits 5MB quota and loses avatar/4K wallpaper!
+    const compact = {
+      ...state,
+      account: state.account
+        ? {
+            ...state.account,
+            avatarDataUrl:
+              typeof state.account.avatarDataUrl === 'string' &&
+              state.account.avatarDataUrl.startsWith('data:') &&
+              state.account.avatarDataUrl.length > 60000
+                ? 'idb://avatar'
+                : state.account.avatarDataUrl,
+          }
+        : state.account,
+      settings: state.settings
+        ? {
+            ...state.settings,
+            customBgDataUrl:
+              typeof state.settings.customBgDataUrl === 'string' &&
+              state.settings.customBgDataUrl.startsWith('data:') &&
+              state.settings.customBgDataUrl.length > 60000
+                ? 'idb://custom_bg'
+                : state.settings.customBgDataUrl,
+          }
+        : state.settings,
+    };
+    if (
+      typeof state.account?.avatarDataUrl === 'string' &&
+      state.account.avatarDataUrl.startsWith('data:')
+    ) {
+      saveMediaAsset('avatar', state.account.avatarDataUrl);
+    }
+    if (
+      typeof state.settings?.customBgDataUrl === 'string' &&
+      state.settings.customBgDataUrl.startsWith('data:')
+    ) {
+      saveMediaAsset('custom_bg', state.settings.customBgDataUrl);
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
   } catch {
     // ignore quota errors
   }

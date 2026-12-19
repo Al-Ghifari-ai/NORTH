@@ -89,18 +89,61 @@ function QuotaRing({ percent, connected, loading }) {
 
 function GlassModelSelect({ value, options, onChange }) {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState(null);
   const wrapRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updateMenuPos = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+    const openUp = spaceBelow < 210 && spaceAbove > spaceBelow;
+    const maxH = Math.max(120, Math.min(250, openUp ? spaceAbove : spaceBelow));
+
+    setMenuStyle({
+      position: 'fixed',
+      left: `${Math.max(12, Math.min(rect.left, window.innerWidth - rect.width - 12))}px`,
+      width: `${rect.width}px`,
+      ...(openUp
+        ? { bottom: `${window.innerHeight - rect.top + 6}px`, top: 'auto' }
+        : { top: `${rect.bottom + 6}px`, bottom: 'auto' }),
+      maxHeight: `${maxH}px`,
+      zIndex: 9999,
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    updateMenuPos();
     const onDocClick = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(e.target) &&
+        (!menuRef.current || !menuRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onScrollOrResize = (e) => {
+      if (menuRef.current && menuRef.current.contains(e.target)) return;
+      updateMenuPos();
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [open]);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [open, updateMenuPos]);
 
   return (
     <div ref={wrapRef} className={`glass-select ${open ? 'is-open' : ''}`}>
@@ -112,27 +155,35 @@ function GlassModelSelect({ value, options, onChange }) {
         <span className="glass-select-val">{value || options[0] || '-'}</span>
         <ChevronDown size={15} className={`glass-select-chev ${open ? 'open' : ''}`} />
       </button>
-      {open && (
-        <div className="glass-select-menu anim-panel-playful">
-          {options.map((opt) => {
-            const active = opt === value;
-            return (
-              <button
-                key={opt}
-                type="button"
-                className={`glass-select-opt ${active ? 'active' : ''}`}
-                onClick={() => {
-                  onChange(opt);
-                  setOpen(false);
-                }}
-              >
-                <span>{opt}</span>
-                {active && <Check size={14} />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {open &&
+        menuStyle &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className="glass-select-menu glass-select-portal"
+            style={menuStyle}
+          >
+            {options.map((opt) => {
+              const active = opt === value;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  className={`glass-select-opt ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    onChange(opt);
+                    setOpen(false);
+                  }}
+                >
+                  <span>{opt}</span>
+                  {active && <Check size={14} />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -1,21 +1,11 @@
-# NORTH v0.6.6.1
+# NORTH v0.6.7
 
-Release of **NORTH — Personal AI Learning Platform** for Windows (x64) and macOS (Apple Silicon M-Series).
+Pembaruan pembacaan lampiran dokumen, perbaikan UI Pengaturan & dropdown model, kecepatan update Windows, dan kustomisasi desktop (tetap mempertahankan animasi v0.6.6.1):
 
-## ✨ What's New in v0.6.6.1 — Motion Polish Pack
-
-- **Liquid Tab Transition**: Switching between Chat → Progres → Saved Materials → Profil Belajar → Akun Saya now uses a soft fade + slide + blur "liquid" transition instead of an abrupt swap.
-- **Theme Orb Reveal**: Switching Light ↔ Dark (or System) now reveals the new theme with a circular clip-path animation expanding from the toggle (View Transitions API — instant fallback when unsupported).
-- **Send-Bubble FLIP**: Sent message bubbles now fly from the composer to their slot in the chat before the AI starts answering — a real FLIP motion measured from the composer's rectangle.
-- **Quiz Result Count-Up + Confetti**: The quiz result score now counts up smoothly, and scores ≥ 80% trigger a small confetti burst inside the result card (pure CSS, no extra library).
-- **Press-Down Feedback**: Every button now gives a subtle 0.97 press-down scale on pointer-down for faster, more tactile feedback.
-- **Reduced Motion Respected**: All new animations are disabled automatically when the OS requests `prefers-reduced-motion`.
-
-## 📦 Downloads
-
-| Platform | File | Type |
-| --- | --- | --- |
-| **Windows 10/11 (x64)** | `NORTH-0.6.6.1-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.6.1-macos-apple-silicon.dmg` | DMG installer |
-
-> Download directly from the **Assets** section below.
+- **Baca Isi File PDF, DOCX, PPTX & XLSX di Chat**: Lampiran dokumen diekstrak langsung di perangkat secara lokal (termasuk fallback render halaman gambar untuk PDF hasil scan) sehingga AI benar-benar bisa membaca dan menganalisis isi modulmu.
+- **Tempel Gambar (`Ctrl+V` / `⌘V`) di Chat**: Paste screenshot atau gambar dari clipboard langsung ke kolom chat tanpa error.
+- **Dropdown Pilih Model Anti-Terpotong & Scroll Penuh**: Menu pilih model di Penyedia AI (Antigravity, Codex, dll.) kini dirender sebagai portal mengambang dengan deteksi arah otomatis (buka ke atas bila ruang bawah sempit) dan scrollbar yang bisa digulir lancar.
+- **Badge & Pill Liquid Glass Serasi**: Memperbaiki kotak putih kaku di atas header *Penyedia AI & Penggunaan* (`ph-active-chip`) dan badge sejenis agar menjadi kapsul Liquid Glass transparan yang menyatu dengan latar belakang di Light & Dark Mode.
+- **Update Windows Lebih Cepat + Progress Live**: Kompresi installer NSIS diubah ke `zlib` agar ekstraksi jauh lebih cepat, dilengkapi progress bar 0–100%, deteksi pembaruan otomatis saat aplikasi dibuka, dan versi dinamis di Tentang NORTH.
+- **Scroll Penuh di Pengaturan → Penyedia AI**: Memperbaiki batas tinggi modal agar seluruh daftar penyedia bisa di-scroll sampai paling bawah lengkap dengan scrollbar yang terlihat.
+- **Foto Profil & Wallpaper Aman di IndexedDB + 4K Liquid Glass Adaptif**: Gambar besar dipindahkan ke IndexedDB agar foto profil tidak hilang setelah update, wallpaper 4K tetap tajam, dan warna Liquid Glass menyesuaikan palet warna wallpaper secara otomatis.
