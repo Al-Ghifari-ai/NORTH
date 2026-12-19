@@ -1,11 +1,17 @@
-# NORTH v0.6.7
+# NORTH v0.6.7.1
 
-Pembaruan pembacaan lampiran dokumen, perbaikan UI Pengaturan & dropdown model, kecepatan update Windows, dan kustomisasi desktop (tetap mempertahankan animasi v0.6.6.1):
+Build yang sama dengan v0.6.7 (pembaca PDF/DOCX/PPTX/XLSX, tempel gambar Ctrl+V/⌘V, IndexedDB untuk foto profil & wallpaper 4K, portal dropdown model, pill Liquid Glass, scroll penuh Pengaturan, kompresi NSIS zlib) — **dirilis ulang untuk memperbaiki notifikasi update otomatis**.
 
-- **Baca Isi File PDF, DOCX, PPTX & XLSX di Chat**: Lampiran dokumen diekstrak langsung di perangkat secara lokal (termasuk fallback render halaman gambar untuk PDF hasil scan) sehingga AI benar-benar bisa membaca dan menganalisis isi modulmu.
-- **Tempel Gambar (`Ctrl+V` / `⌘V`) di Chat**: Paste screenshot atau gambar dari clipboard langsung ke kolom chat tanpa error.
-- **Dropdown Pilih Model Anti-Terpotong & Scroll Penuh**: Menu pilih model di Penyedia AI (Antigravity, Codex, dll.) kini dirender sebagai portal mengambang dengan deteksi arah otomatis (buka ke atas bila ruang bawah sempit) dan scrollbar yang bisa digulir lancar.
-- **Badge & Pill Liquid Glass Serasi**: Memperbaiki kotak putih kaku di atas header *Penyedia AI & Penggunaan* (`ph-active-chip`) dan badge sejenis agar menjadi kapsul Liquid Glass transparan yang menyatu dengan latar belakang di Light & Dark Mode.
-- **Update Windows Lebih Cepat + Progress Live**: Kompresi installer NSIS diubah ke `zlib` agar ekstraksi jauh lebih cepat, dilengkapi progress bar 0–100%, deteksi pembaruan otomatis saat aplikasi dibuka, dan versi dinamis di Tentang NORTH.
-- **Scroll Penuh di Pengaturan → Penyedia AI**: Memperbaiki batas tinggi modal agar seluruh daftar penyedia bisa di-scroll sampai paling bawah lengkap dengan scrollbar yang terlihat.
-- **Foto Profil & Wallpaper Aman di IndexedDB + 4K Liquid Glass Adaptif**: Gambar besar dipindahkan ke IndexedDB agar foto profil tidak hilang setelah update, wallpaper 4K tetap tajam, dan warna Liquid Glass menyesuaikan palet warna wallpaper secara otomatis.
+## 🔧 Perbaikan Updater
+
+- **Notifikasi update kini muncul untuk semua versi lama.** Versi internal dinaikkan ke `0.6.71` karena versi internal `0.6.61` (v0.6.6.1) ternyata lebih besar secara semver daripada `0.6.7`, sehingga pembanding versi menganggap v0.6.7 "lebih lama" dan banner pembaruan tidak pernah tampil. Dengan `0.6.71`, pengguna 0.6.5 / 0.6.6 / 0.6.6.1 / 0.6.7 semuanya mendapat tawaran pembaruan.
+- Mulai rilis ini versi internal mengikuti pola yang selalu naik (nomor patch × 10), jadi kasus seperti ini tidak terulang.
+
+## 📦 Downloads
+
+| Platform | File | Type |
+| --- | --- | --- |
+| **Windows 10/11 (x64)** | `NORTH-0.6.7.1-windows-x64.exe` | NSIS installer |
+| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.7.1-macos-apple-silicon.dmg` | DMG installer |
+
+> Download directly from the **Assets** section below.
