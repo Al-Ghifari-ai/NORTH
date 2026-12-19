@@ -100,6 +100,9 @@ export function loadState() {
     if (selectedModels.gemini === 'gemini-2.0-flash' || selectedModels.gemini === 'gemini-2.5-flash') {
       delete selectedModels.gemini;
     }
+    if (selectedModels.antigravity === 'gemini-2.5-pro' || selectedModels.antigravity === 'gemini-2.5-flash') {
+      delete selectedModels.antigravity;
+    }
     if (selectedModels.nvidia === 'meta/llama-3.1-70b-instruct' || selectedModels.nvidia === 'meta/llama-3.3-70b-instruct') {
       delete selectedModels.nvidia;
     }

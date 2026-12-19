@@ -269,6 +269,9 @@ export default function App() {
   const [welcomeBtnPhase, setWelcomeBtnPhase] = useState('idle');
   const [welcomeLangOpen, setWelcomeLangOpen] = useState(false); // 'idle' | 'launching'
   const [onbStep, setOnbStep] = useState(0);
+  const [onboardingOrigin, setOnboardingOrigin] = useState('setup');
+  const [dragConvId, setDragConvId] = useState(null);
+  const [dragOverConvId, setDragOverConvId] = useState(null);
   const [customTopicInput, setCustomTopicInput] = useState('');
   const [composerText, setComposerText] = useState('');
   const [composerExpanded, setComposerExpanded] = useState(false);
@@ -770,6 +773,8 @@ export default function App() {
       isQuiz: false,
       quiz: null,
       messages: initialMessages,
+      pendingAutoPrompt: userPromptText,
+      pendingSystemPrompt: systemPromptOverride || null,
       updatedAt: Date.now(),
     };
 
@@ -841,7 +846,7 @@ export default function App() {
           : prev.cliConnectedMap,
         conversations: prev.conversations.map((c) =>
           c.id === convId
-            ? { ...c, messages: [...initialMessages, aiMsg], updatedAt: Date.now() }
+            ? { ...c, messages: [...initialMessages, aiMsg], pendingAutoPrompt: null, updatedAt: Date.now() }
             : c
         ),
       }));
@@ -1144,7 +1149,57 @@ export default function App() {
       trimmedHistory = msgs.slice(0, -1);
     }
     const lastUser = [...trimmedHistory].reverse().find((m) => m.role === 'user');
-    if (!lastUser) return;
+    if (!lastUser) {
+      if (activeConv.pendingAutoPrompt) {
+        const retryPrompt = activeConv.pendingAutoPrompt;
+        const retrySys = activeConv.pendingSystemPrompt || null;
+        const retryTopic = activeConv.topic || state.profile.topics[0] || '';
+        const reqId = ++activeReqIdRef.current;
+        setChatError('');
+        setIsSending(true);
+        try {
+          const rawReply = await callAI({
+            providerId: state.providerId,
+            apiKey: activeApiKey,
+            customConfig: state.customConfig,
+            modelOverride: activeModel,
+            onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
+            effort: state.reasoningEffort,
+            systemPrompt:
+              retrySys ||
+              buildTutorSystemPrompt(state.profile, state.tutorMode, state.reasoningEffort, lang),
+            messages: [{ role: 'user', content: retryPrompt }],
+          });
+          if (activeReqIdRef.current !== reqId) return;
+          const { text: replyNoTopicTag } = extractTopicTag(rawReply, retryPrompt, state.profile.topics, retryTopic);
+          const { body: bodyNoQuiz, quiz: inlineQuiz } = extractInlineQuiz(replyNoTopicTag, retryTopic);
+          const { body, nextStep } = extractNextStep(bodyNoQuiz);
+          const aiMsg = {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: body || bodyNoQuiz || rawReply,
+            nextStep,
+            quiz: inlineQuiz || null,
+            modelLabel: `${activeModel} · ${state.reasoningEffort}`,
+            timestamp: Date.now(),
+          };
+          updateState((prev) => ({
+            ...prev,
+            conversations: prev.conversations.map((c) =>
+              c.id === activeConv.id
+                ? { ...c, messages: [...(c.messages || []), aiMsg], pendingAutoPrompt: null, updatedAt: Date.now() }
+                : c
+            ),
+          }));
+        } catch (err) {
+          if (activeReqIdRef.current !== reqId) return;
+          setChatError(formatRuntimeAiError(err));
+        } finally {
+          if (activeReqIdRef.current === reqId) setIsSending(false);
+        }
+      }
+      return;
+    }
     await executeAiTurn(activeConv.id, activeConv.topic || state.profile.topics[0] || '', trimmedHistory, lastUser.content);
   }
 
@@ -1413,6 +1468,15 @@ export default function App() {
   }
 
   function handleSaveMaterial(msg) {
+    const alreadySaved = state.savedMaterials.some((s) => s.id === msg.id);
+    if (alreadySaved) {
+      updateState((prev) => ({
+        ...prev,
+        savedMaterials: prev.savedMaterials.filter((s) => s.id !== msg.id),
+      }));
+      showToast(lang === 'en' ? 'Removed from saved' : lang === 'ja' ? '保存を解除しました' : 'Batal disimpan');
+      return;
+    }
     setSavedAnimId(msg.id);
     setTimeout(() => setSavedAnimId(null), 900);
     updateState((prev) => {
@@ -1476,7 +1540,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const timer = setTimeout(async () => {
+    (async () => {
       try {
         const res = await checkForUpdate();
         if (active && res?.hasUpdate) {
@@ -1486,10 +1550,9 @@ export default function App() {
       } catch {
         // Silent when offline or no release published yet
       }
-    }, 2500);
+    })();
     return () => {
       active = false;
-      clearTimeout(timer);
     };
   }, []);
 
@@ -2088,8 +2151,16 @@ export default function App() {
               type="button"
               className="btn-white-outline"
               onClick={() => {
-                if (onbStep === 0) updateState({ screen: 'provider' });
-                else setOnbStep((s) => s - 1);
+                if (onbStep === 0) {
+                  if (onboardingOrigin === 'profile') {
+                    setOnboardingOrigin('setup');
+                    updateState({ screen: 'app', activeTab: 'profile' });
+                  } else {
+                    updateState({ screen: 'provider' });
+                  }
+                } else {
+                  setOnbStep((s) => s - 1);
+                }
               }}
             >
               {t(lang, 'backBtn')}
@@ -2597,20 +2668,16 @@ export default function App() {
             <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
             <ul className="whatsnew-list">
               <li>
+                <span className="whatsnew-ico"><Cpu size={14} /></span>
+                <span>Antigravity langsung deteksi model terbaru (Gemini 4 Neon/Hydrogen) dari awal + Penyedia AI di Pengaturan kini mulus di-scroll tanpa kotak dobel.</span>
+              </li>
+              <li>
                 <span className="whatsnew-ico"><Sparkles size={14} /></span>
-                <span>Fix status "NORTH sedang menyusun jawaban..." yang sebelumnya tetap muncul setelah AI selesai menjawab.</span>
+                <span>Dark Mode chat utama kini lebih bersih & jernih, animasi playful pada aksi AI (👍/👎/simpan toggle), dan drag-and-drop chat dengan mouse.</span>
               </li>
               <li>
-                <span className="whatsnew-ico"><TrendingUp size={14} /></span>
-                <span>Progres Belajar kini 100% mengikuti materi yang benar-benar dipilih & dipelajari pengguna — tanpa topik AI bawaan.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><Paperclip size={14} /></span>
-                <span>Lampiran gambar/file kini rapi di dalam kolom chat + bilah aksi bawah jawaban AI (nilai 👍/👎, salin, simpan, ulang, hapus).</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><FileEdit size={14} /></span>
-                <span>Kuis kini minimal 10 soal (bisa diatur jumlah & kesulitannya) dan langsung muncul di chat yang sedang berjalan.</span>
+                <span className="whatsnew-ico"><User size={14} /></span>
+                <span>Foto Akun Saya kini sinkron otomatis ke Profil Belajar + tombol batal Ubah Onboarding langsung kembali ke Profil.</span>
               </li>
             </ul>
             <button
@@ -2761,7 +2828,42 @@ export default function App() {
                     key={conv.id}
                     role="button"
                     tabIndex={0}
-                    className={`conv-item ${isAct ? 'active' : ''}`}
+                    draggable={!isEditing}
+                    onDragStart={(e) => {
+                      setDragConvId(conv.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      try { e.dataTransfer.setData('text/plain', conv.id); } catch {}
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dragConvId && dragConvId !== conv.id) {
+                        setDragOverConvId(conv.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverConvId === conv.id) setDragOverConvId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const srcId = dragConvId || e.dataTransfer.getData('text/plain');
+                      setDragConvId(null);
+                      setDragOverConvId(null);
+                      if (!srcId || srcId === conv.id) return;
+                      updateState((prev) => {
+                        const list = [...prev.conversations];
+                        const fromIdx = list.findIndex((x) => x.id === srcId);
+                        const toIdx = list.findIndex((x) => x.id === conv.id);
+                        if (fromIdx < 0 || toIdx < 0) return prev;
+                        const [moved] = list.splice(fromIdx, 1);
+                        list.splice(toIdx, 0, moved);
+                        return { ...prev, conversations: list };
+                      });
+                    }}
+                    onDragEnd={() => {
+                      setDragConvId(null);
+                      setDragOverConvId(null);
+                    }}
+                    className={`conv-item ${isAct ? 'active' : ''} ${dragConvId === conv.id ? 'is-dragging' : ''} ${dragOverConvId === conv.id ? 'is-drag-over' : ''}`}
                     onClick={() => {
                       if (!isEditing) {
                         updateState({ activeTab: 'chat', activeConversationId: conv.id });
@@ -2797,24 +2899,7 @@ export default function App() {
                     )}
                     {!isEditing && (
                       <div className="conv-item-actions" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="conv-mini-btn"
-                          title={t(lang, 'moveUp')}
-                          disabled={cIdx === 0}
-                          onClick={(e) => handleMoveConv(e, conv.id, -1)}
-                        >
-                          <ArrowUp size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="conv-mini-btn"
-                          title={t(lang, 'moveDown')}
-                          disabled={cIdx === filteredConvs.length - 1}
-                          onClick={(e) => handleMoveConv(e, conv.id, 1)}
-                        >
-                          <ArrowDown size={12} />
-                        </button>
+
                         <button
                           type="button"
                           className="conv-mini-btn"
@@ -3522,12 +3607,22 @@ export default function App() {
             <div className="inner-panel-card lp-studio-card">
               <div className="lp-hero">
                 <div className="lp-hero-left">
-                  <div className="lp-crest" aria-hidden="true">
-                    <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-                      <path d="M14 3L25 22H3L14 3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-                      <path d="M9.5 14.5L14 11L18.5 14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                      <circle cx="14" cy="18.2" r="1.4" fill="currentColor" />
-                    </svg>
+                  <div
+                    className="lp-avatar-sync"
+                    style={
+                      !state.account?.avatarDataUrl
+                        ? { background: state.account?.avatarColor || '#1d4ed8' }
+                        : undefined
+                    }
+                    title={state.account?.displayName || t(lang, 'myAccount')}
+                  >
+                    {state.account?.avatarDataUrl ? (
+                      <img src={state.account.avatarDataUrl} alt="" className="lp-avatar-img" />
+                    ) : (
+                      <span>
+                        {(state.account?.displayName || 'N').trim().charAt(0).toUpperCase()}
+                      </span>
+                    )}
                   </div>
                   <div>
                     <div className="lp-eyebrow">{t(lang, 'learningCompass')}</div>
@@ -3539,6 +3634,7 @@ export default function App() {
                   type="button"
                   className="btn-dark-solid"
                   onClick={() => {
+                    setOnboardingOrigin('profile');
                     setOnbStep(0);
                     updateState({ screen: 'onboarding' });
                   }}

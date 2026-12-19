@@ -65,7 +65,7 @@ export const PROVIDERS = [
     cliKind: 'antigravity',
     baseUrl: '',
     defaultModel: 'gemini-4-hydrogen-medium',
-    models: ['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high', 'gemini-4-carbon-low', 'gemini-4-carbon-medium', 'gemini-4-carbon-high', 'gemini-2.5-pro', 'gemini-2.5-flash'],
+    models: ['gemini-4-neon-medium', 'gemini-4-neon-high', 'gemini-4-neon-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-low', 'gemini-4-carbon-medium', 'gemini-4-carbon-high', 'gemini-4-carbon-low'],
     needsKey: false,
     planLabel: 'Google AI Pro / Ultra (Antigravity CLI)',
     docsUrl: 'https://antigravity.google/docs/cli/reference/',
@@ -960,12 +960,16 @@ export async function testProviderConnection({ providerId, apiKey, customConfig,
   }
 
   // Step 2: Build ordered list of candidate models to test with a real chat ping
-  const requestedModel = String(
+  let requestedModel = String(
     modelOverride ||
       (provider.id === 'custom' || provider.id === 'ollama' || provider.id === 'lmstudio'
         ? customConfig?.model || ''
         : '')
   ).trim();
+  // If live /models succeeded and requestedModel is not in detectedModels (e.g. default 'deepseek-chat' on 9Router), prefer detectedModels[0]!
+  if (detectedModels.length > 0 && requestedModel && !detectedModels.includes(requestedModel)) {
+    requestedModel = detectedModels[0];
+  }
 
   const candidates = [];
   // Prefer user's requested model ONLY if it exists in detectedModels (or if discovery didn't return a list)

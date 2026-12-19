@@ -656,62 +656,71 @@ export default function ProvidersHub({
               </div>
 
               <div className="ph-field-stack">
-                <div className="ph-input-wrap">
-                  <input
-                    type={showKey ? 'text' : 'password'}
-                    className="ph-input"
-                    placeholder={
-                      editingApiProvider.needsKey
-                        ? `Tempel API key ${editingApiProvider.name}...`
-                        : 'API key (opsional untuk router / lokal)...'
-                    }
-                    value={editingApiKey}
-                    onChange={(e) =>
-                      updateState((prev) => ({
-                        ...prev,
-                        apiKeys: { ...prev.apiKeys, [editingApiId]: e.target.value },
-                      }))
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="ph-eye-btn"
-                    onClick={() => setShowKey((v) => !v)}
-                    aria-label="Toggle API Key"
-                  >
-                    {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-
                 {showEndpointFields && (
                   <>
-                    <input
-                      type="text"
-                      className="ph-input"
-                      placeholder={`Base URL (${editingApiProvider.baseUrl})`}
-                      value={state.customConfig?.baseUrl || ''}
-                      onChange={(e) =>
-                        updateState((prev) => ({
-                          ...prev,
-                          customConfig: { ...prev.customConfig, baseUrl: e.target.value },
-                        }))
-                      }
-                    />
-                    <input
-                      type="text"
-                      className="ph-input"
-                      placeholder="Nama model (kosongkan untuk deteksi otomatis via /models)"
-                      value={state.customConfig?.model || ''}
-                      onChange={(e) =>
-                        updateState((prev) => ({
-                          ...prev,
-                          customConfig: { ...prev.customConfig, model: e.target.value },
-                          selectedModels: { ...prev.selectedModels, [editingApiId]: e.target.value },
-                        }))
-                      }
-                    />
+                    <div className="ph-drawer-field">
+                      <label className="ph-field-label">Nama Model AI</label>
+                      <input
+                        type="text"
+                        className="ph-input"
+                        placeholder="Nama model (kosongkan untuk deteksi otomatis via /models)"
+                        value={state.customConfig?.model || ''}
+                        onChange={(e) =>
+                          updateState((prev) => ({
+                            ...prev,
+                            customConfig: { ...prev.customConfig, model: e.target.value },
+                            selectedModels: { ...prev.selectedModels, [editingApiId]: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="ph-drawer-field">
+                      <label className="ph-field-label">Base URL</label>
+                      <input
+                        type="text"
+                        className="ph-input"
+                        placeholder={`Base URL (${editingApiProvider.baseUrl})`}
+                        value={state.customConfig?.baseUrl || ''}
+                        onChange={(e) =>
+                          updateState((prev) => ({
+                            ...prev,
+                            customConfig: { ...prev.customConfig, baseUrl: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
                   </>
                 )}
+
+                <div className="ph-drawer-field">
+                  {showEndpointFields && <label className="ph-field-label">API Key</label>}
+                  <div className="ph-input-wrap">
+                    <input
+                      type={showKey ? 'text' : 'password'}
+                      className="ph-input"
+                      placeholder={
+                        editingApiProvider.needsKey
+                          ? `Tempel API key ${editingApiProvider.name}...`
+                          : 'API key (opsional untuk router / lokal)...'
+                      }
+                      value={editingApiKey}
+                      onChange={(e) =>
+                        updateState((prev) => ({
+                          ...prev,
+                          apiKeys: { ...prev.apiKeys, [editingApiId]: e.target.value },
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="ph-eye-btn"
+                      onClick={() => setShowKey((v) => !v)}
+                      aria-label="Toggle API Key"
+                    >
+                      {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
 
                 {editingDetectedModels.length > 0 && (
                   <div className="ph-drawer-field">

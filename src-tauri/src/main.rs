@@ -861,7 +861,7 @@ fn default_cli_models(kind: &str) -> Vec<String> {
             m
         }
         "claudecode" => vec!["sonnet".to_string(), "opus".to_string(), "haiku".to_string()],
-        "antigravity" => vec!["gemini-2.5-pro".to_string(), "gemini-2.5-flash".to_string()],
+        "antigravity" => vec!["gemini-4-neon-medium".to_string(), "gemini-4-neon-high".to_string(), "gemini-4-neon-low".to_string(), "gemini-4-hydrogen-medium".to_string(), "gemini-4-hydrogen-high".to_string(), "gemini-4-carbon-medium".to_string()],
         _ => Vec::new(),
     }
 }

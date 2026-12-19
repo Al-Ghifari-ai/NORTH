@@ -6469,3 +6469,181 @@ select.topic-select option {
   border-color: rgba(255, 255, 255, 0.16);
   color: #f8fafc;
 }
+
+
+/* ============================================================================
+   NORTH v0.6.6 — Clean Dark Mode Chat, Seamless Embedded ProvidersHub,
+   Playful AI Action Animations, Drag-and-Drop Sidebar, & Avatar Sync
+   ============================================================================ */
+
+/* 1. Fix Settings scroll & eliminate double-box in Penyedia AI tab */
+.settings-main,
+.settings-pane,
+.settings-body,
+.settings-right {
+  overflow-y: auto !important;
+  min-height: 0 !important;
+}
+
+.settings-providers-embed {
+  width: 100%;
+  min-height: 0;
+}
+
+.settings-providers-embed .ph-scroll-area {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+.settings-providers-embed .ph-sheet {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 2px 4px 16px !important;
+  margin: 0 !important;
+  max-width: 100% !important;
+}
+
+.ph-row-detail {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+/* 2. Clean Luminous Midnight Liquid Glass Dark Mode in Main Chat (matches Settings!) */
+[data-theme='dark'] .sidebar {
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.70), rgba(15, 23, 42, 0.56)) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 18px 46px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-theme='dark'] .ai-card {
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.68), rgba(17, 24, 39, 0.58)) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+[data-theme='dark'] .user-bubble {
+  background: linear-gradient(135deg, rgba(30, 58, 138, 0.62), rgba(15, 23, 42, 0.68)) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.24) !important;
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-theme='dark'] .composer-box {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.72), rgba(17, 24, 39, 0.60)) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 14px 36px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+/* 3. Playful Micro-Animations for AI Footer Action Buttons */
+@keyframes aiThumbPop {
+  0% { transform: scale(1) rotate(0deg); }
+  40% { transform: scale(1.32) rotate(-14deg); }
+  70% { transform: scale(0.92) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes aiThumbDownWiggle {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.24) rotate(12deg); }
+  65% { transform: scale(0.94) rotate(-8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes aiBookmarkSpring {
+  0% { transform: scale(1) translateY(0); }
+  45% { transform: scale(1.28) translateY(-3px); }
+  75% { transform: scale(0.95) translateY(1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes aiTrashShake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-10deg); }
+  75% { transform: rotate(10deg); }
+}
+
+.ai-icon-action.active-up svg {
+  animation: aiThumbPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ai-icon-action.active-down svg {
+  animation: aiThumbDownWiggle 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ai-icon-action.active-ok svg,
+.ai-icon-action.active-saved svg {
+  animation: aiBookmarkSpring 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ai-icon-action.danger:hover svg {
+  animation: aiTrashShake 0.34s ease;
+}
+
+/* 4. Sidebar Mouse Drag-and-Drop Reordering */
+.conv-item[draggable='true'] {
+  cursor: grab;
+}
+
+.conv-item.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+  transform: scale(0.98);
+}
+
+.conv-item.is-drag-over {
+  border-top: 2px solid #38bdf8 !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+  transform: translateY(1px);
+}
+
+/* 5. Profil Belajar Synced Avatar & Smooth Animations */
+.lp-avatar-sync {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-avatar-sync:hover {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.lp-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lp-studio-card,
+.account-card,
+.inner-panel-card {
+  animation: cardScaleIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cardScaleIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
