@@ -34,19 +34,31 @@
 ### Main Chat Screen
 <p align="center">
   <img src="docs/screenshots/chat-main.png" alt="Main Chat Screen" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Model selector (DeepSeek · Balanced), Create Quiz button, assistant prompt, composer with Ctrl K shortcut</em>
-</p>
-
-### Learning Profile
-<p align="center">
-  <img src="docs/screenshots/profile.png" alt="Learning Profile" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Focus topic, level, learning goal, explanation style, daily target — with Edit Onboarding button</em>
+  <br><em>Model selector (Antigravity · Seimbang), Create Quiz button, 14-day study plan answer, composer with Ctrl K shortcut</em>
 </p>
 
 ### Learning Progress (Mountain SVG)
 <p align="center">
   <img src="docs/screenshots/progress.png" alt="Learning Progress" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
-  <br><em>Mountain pathway from Base Camp to Summit, stats cards (study time, streak, quiz accuracy), learning topics list</em>
+  <br><em>Mountain pathway from Base Camp to Summit, stats cards (study time, consistency, quiz accuracy), learning topics list</em>
+</p>
+
+### Saved Materials
+<p align="center">
+  <img src="docs/screenshots/saved-materials.png" alt="Saved Materials" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
+  <br><em>Saved summaries and explanations from chat sessions, with per-item delete</em>
+</p>
+
+### Learning Profile
+<p align="center">
+  <img src="docs/screenshots/profile.png" alt="Learning Profile" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
+  <br><em>Focus topics (Artificial Intelligence · Psikologi · Bahasa Inggris), level, daily target, explanation style, learning goal — with Update Onboarding button</em>
+</p>
+
+### My Account
+<p align="center">
+  <img src="docs/screenshots/my-account.png" alt="My Account" width="700" style="border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)">
+  <br><em>Profile photo, display name &amp; bio, learning stats, active AI provider, language &amp; theme, local data export</em>
 </p>
 
 > All screenshots are in [`docs/screenshots/`](docs/screenshots/).
