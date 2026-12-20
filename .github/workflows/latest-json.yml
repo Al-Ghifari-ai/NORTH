@@ -1,16 +1,22 @@
 name: latest.json
 
 # Membuat latest.json (file yang dibaca updater bawaan app) untuk setiap rilis.
-# Catatan: rilis yang dibuat oleh workflow installer memakai GITHUB_TOKEN, jadi
-# event `release: published` TIDAK memicu workflow ini (anti-rekursif GitHub).
-# Karena itu ada trigger push di bawah sebagai cara menjalankan ulang manual.
-# Jalankan manual: Actions -> latest.json -> Run workflow -> isi tag.
+#
+# Catatan penting: rilis yang dibuat oleh workflow installer memakai
+# GITHUB_TOKEN, dan event yang dipicu GITHUB_TOKEN TIDAK menjalankan workflow
+# lain (anti-rekursif GitHub). Karena itu:
+#   - trigger `workflow_run` di bawah yang menangkap selesainya installer,
+#   - trigger `push` pada file ini sebagai tombol jalankan-ulang manual,
+#   - trigger `workflow_dispatch` + `release` tetap dipasang untuk kelengkapan.
 
 on:
   release:
     types: [published]
-  # Otomatis jalan bila file ini berubah (supaya bisa dijalankan tanpa UI,
-  # karena PAT owner tidak punya hak workflow_dispatch).
+  workflow_run:
+    workflows:
+      - 'Windows installer (x64)'
+      - 'macOS installer (Apple Silicon M-Series)'
+    types: [completed]
   push:
     branches: [main]
     paths:
@@ -18,19 +24,23 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag rilis (mis. v0.6.6.1)'
+        description: 'Tag rilis (mis. v0.6.7.1)'
         required: true
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: latest-json
+  cancel-in-progress: false
+
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   INPUT_TAG: ${{ inputs.tag }}
-  # Tag dari event release diambil dari env, bukan disisipkan langsung ke
-  # perintah shell (tag bisa berisi karakter khusus).
+  # Tag dari event diambil via env, bukan disisipkan langsung ke perintah shell.
   RELEASE_TAG: ${{ github.event.release.tag_name }}
+  WR_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
 
 jobs:
   build-latest-json:
@@ -38,41 +48,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve tag
+        id: tag
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${RELEASE_TAG:-${WR_RUN_BRANCH:-}}}"
+          if [ -z "$TAG" ] || ! [[ "$TAG" =~ ^v?[0-9]+(\.[0-9]+)+$ ]]; then
+            # Tidak ada tag valid dari event -> pakai rilis terbaru
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          fi
+          echo "Tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for installer assets (both platforms)
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          REPO="${GITHUB_REPOSITORY}"
+          for i in $(seq 1 30); do
+            COUNTS="$(gh api "repos/${REPO}/releases/tags/${TAG}" \
+              --jq '[.assets[].name] | [([.[] | select(endswith("windows-x64.exe.sig"))] | length), ([.[] | select(endswith(".app.tar.gz.sig"))] | length)] | @tsv' 2>/dev/null || echo '0	0')"
+            WIN="$(echo "$COUNTS" | cut -f1)"
+            MAC="$(echo "$COUNTS" | cut -f2)"
+            echo "percobaan $i: windows sig=$WIN, macos sig=$MAC"
+            if [ "${WIN:-0}" -ge 1 ] && [ "${MAC:-0}" -ge 1 ]; then
+              echo "Kedua platform sudah terunggah."; exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::Timeout menunggu aset kedua platform; lanjut dengan aset yang tersedia."
+
       - name: Generate and upload latest.json
         run: |
           set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
 
-          if [ -z "${INPUT_TAG:-}" ] && [ -z "${RELEASE_TAG:-}" ]; then
-            # Tidak ada tag dari event (mis. trigger push) -> pakai rilis terbaru
-            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
-          else
-            TAG="${INPUT_TAG:-${RELEASE_TAG}}"
-          fi
-          if [[ ! "$TAG" =~ ^v?[0-9]+\.[0-9]+ ]]; then
-            echo "::error::Tag tidak valid: $TAG"; exit 1
-          fi
-          echo "Tag: $TAG"
-
-          # Versi app dari tauri.conf.json (source of truth), bukan dari tag:
-          # tag v0.6.6.1 -> versi app 0.6.61.
+          # Versi app dari tauri.conf.json (source of truth), bukan dari tag.
           VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
           echo "Version: $VERSION"
 
           RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)"
-          echo "Release id: $RELEASE_ID"
+          RELEASE_LATEST="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          echo "Release id: $RELEASE_ID (latest: $RELEASE_LATEST)"
 
           TAG="$TAG" RELEASE_ID="$RELEASE_ID" VERSION="$VERSION" python3 - <<'PY'
+          import datetime
           import json
           import os
           import subprocess
-          import datetime
 
           tag = os.environ['TAG']
           release_id = os.environ['RELEASE_ID']
           version = os.environ['VERSION']
           repo = os.environ['GITHUB_REPOSITORY']
 
-          # Nama file asset utama per platform (tanpa .sig).
           targets = {
               'windows-x86_64': 'windows-x64.exe',
               'darwin-aarch64': 'app.tar.gz',
@@ -103,12 +132,16 @@ jobs:
               if sig_name not in assets:
                   print(f'::error::Signature "{sig_name}" tidak ditemukan')
                   raise SystemExit(1)
-              # .sig isi base64 teks signature (format Tauri); updater memakai
+              # .sig berisi base64 teks signature (format Tauri); updater memakai
               # teks ini apa adanya di field "signature".
               platforms[platform] = {
                   'url': f'https://github.com/{repo}/releases/download/{tag}/{exe_name}',
                   'signature': fetch_bytes(assets[sig_name]).decode('utf-8'),
               }
+
+          if not platforms:
+              print('::error::Tidak ada platform yang bisa dipublikasikan')
+              raise SystemExit(1)
 
           latest = {
               'version': version,
@@ -123,8 +156,7 @@ jobs:
               json.dump(latest, f, indent=2, ensure_ascii=False)
               f.write('\n')
 
-          print(f"platforms: {list(platforms)}")
-          print(f"version: {latest['version']}")
+          print(f"version: {latest['version']} | platforms: {list(platforms)}")
           PY
 
           gh release upload "$TAG" latest.json --clobber
@@ -132,9 +164,16 @@ jobs:
 
       - name: Verify served latest.json
         run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          LATEST="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          if [ "$TAG" != "$LATEST" ]; then
+            echo "$TAG bukan rilis latest ($LATEST); lewati verifikasi URL latest/download."
+            exit 0
+          fi
           sleep 10
           SERVED="$(curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json")"
           echo "$SERVED" | jq -r '"served version: \(.version) | platforms: \(.platforms | keys | join(", "))"'
+          VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
           echo "$SERVED" | jq -e --arg v "$VERSION" '.version == $v' > /dev/null \
-            && echo "OK: served latest.json menjalankan versi $VERSION" \
+            && echo "OK: latest.json yang dilayani = $VERSION" \
             || echo "::warning::versi yang dilayani berbeda dari $VERSION"
