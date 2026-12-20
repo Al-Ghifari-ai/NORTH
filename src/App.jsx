@@ -395,20 +395,64 @@ export default function App() {
   useEffect(() => {
     const customBg = state.settings?.customBgDataUrl;
     const tintRgb = state.settings?.customBgTintRgb;
-    if (customBg && customBg !== 'idb://custom_bg') {
-      document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
+
+    const applyBg = (url) => {
+      document.documentElement.style.setProperty('--custom-bg-image', `url("${url}")`);
       document.documentElement.setAttribute('data-custom-bg', 'true');
       if (tintRgb) {
         document.documentElement.style.setProperty('--custom-glass-rgb', tintRgb);
       } else {
         document.documentElement.style.removeProperty('--custom-glass-rgb');
       }
-    } else {
+    };
+    const clearBg = () => {
       document.documentElement.style.removeProperty('--custom-bg-image');
       document.documentElement.style.removeProperty('--custom-glass-rgb');
       document.documentElement.removeAttribute('data-custom-bg');
+    };
+
+    // v0.6.7.2 — state berisi marker 'idb://custom_bg': muat wallpaper dari
+    // IndexedDB sendiri (self-heal), JANGAN bersihkan. Dulu cabang else
+    // menghapus variabel CSS sehingga wallpaper hilang tiap kali state
+    // masih marker (mis. hydration IndexedDB belum selesai).
+    if (customBg === 'idb://custom_bg') {
+      let alive = true;
+      loadMediaAsset('custom_bg').then((saved) => {
+        if (!alive) return;
+        if (saved) {
+          applyBg(saved);
+        } else {
+          clearBg();
+        }
+      });
+      return () => {
+        alive = false;
+      };
     }
+
+    if (customBg) {
+      applyBg(customBg);
+      return undefined;
+    }
+    clearBg();
+    return undefined;
   }, [state.settings?.customBgDataUrl, state.settings?.customBgTintRgb]);
+
+  // v0.6.7.2 — self-heal avatar: marker 'idb://avatar' dimuat dari IndexedDB
+  useEffect(() => {
+    if (state.account?.avatarDataUrl !== 'idb://avatar') return undefined;
+    let alive = true;
+    loadMediaAsset('avatar').then((saved) => {
+      if (!alive || !saved) return;
+      updateState((prev) => ({
+        ...prev,
+        account: { ...prev.account, avatarDataUrl: saved },
+      }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [state.account?.avatarDataUrl]);
 
   // Global Working Keyboard Shortcuts (Windows Ctrl + macOS ⌘)
   useEffect(() => {
@@ -2681,9 +2725,10 @@ export default function App() {
                     <div
                       className="settings-bg-thumb"
                       style={{
-                        backgroundImage: s.customBgDataUrl
-                          ? `url("${s.customBgDataUrl}")`
-                          : "url('/bg-app.jpg')",
+                        backgroundImage:
+                          s.customBgDataUrl && s.customBgDataUrl !== 'idb://custom_bg'
+                            ? `url("${s.customBgDataUrl}")`
+                            : "url('/bg-app.jpg')",
                       }}
                     />
                     <button
@@ -3032,14 +3077,7 @@ export default function App() {
         : t(lang, 'baseCampTitle');
 
   return (
-    <div
-      className="app-shell"
-      style={
-        state.settings?.customBgDataUrl
-          ? { '--custom-bg-image': `url("${state.settings.customBgDataUrl}")` }
-          : undefined
-      }
-    >
+    <div className="app-shell">
       {/* CLEANER SIDEBAR */}
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-brand-row">
