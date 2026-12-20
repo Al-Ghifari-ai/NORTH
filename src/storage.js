@@ -61,7 +61,7 @@ export const DEFAULT_STATE = {
     quizStyle: 'Pilihan ganda + penjelasan singkat',
   },
   settings: {
-    language: 'id',
+    language: 'en',
     theme: 'Terang',
     background: 'Langit & Awan',
     resumeLastChat: true,

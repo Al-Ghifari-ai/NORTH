@@ -7273,3 +7273,255 @@ select.topic-select option {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   v0.6.7.4 — DARK MODE REWORK + SIDEBAR REDESIGN + POLISH
+   ========================================================================== */
+
+/* --- Dark mode: kaca lebih bersih, netral, dan kontras --- */
+[data-theme='dark'] {
+  --ink: #f3f6fc;
+  --ink-2: #dbe3f0;
+  --ink-muted: #93a0b6;
+  --sidebar-bg: linear-gradient(180deg, rgba(13, 18, 30, 0.72), rgba(9, 13, 23, 0.66));
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --ice-active: rgba(255, 255, 255, 0.12);
+  --glass-card: rgba(14, 19, 32, 0.72);
+  --glass-card-strong: rgba(12, 17, 29, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-inner: rgba(255, 255, 255, 0.055);
+  --divider: rgba(255, 255, 255, 0.09);
+  --input-bg: rgba(255, 255, 255, 0.065);
+  --input-border: rgba(255, 255, 255, 0.13);
+}
+
+/* scrim lebih dalam di dark mode agar kaca tetap terbaca di atas wallpaper */
+[data-theme='dark'] .app-shell::before,
+[data-theme='dark'] .bg-settings-screen::before,
+[data-theme='dark'] .bg-setup-screen::before {
+  background: rgba(3, 6, 14, 0.58);
+}
+
+/* --- Footer Pengaturan: bar solid yang bersih (bukan gelembung mengambang) --- */
+.settings-footer {
+  margin: 14px -30px -26px;
+  padding: 13px 30px 17px;
+  border-top: 1px solid var(--divider);
+  border-radius: 0 0 24px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  background: rgba(246, 250, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 -10px 26px rgba(15, 38, 72, 0.08);
+}
+
+[data-theme='dark'] .settings-footer {
+  background: rgba(12, 17, 29, 0.96);
+  box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.35);
+}
+
+/* --- Sidebar: identitas "ekspedisi" — kaca berlapis + aksen gradien --- */
+.sidebar {
+  background:
+    linear-gradient(180deg, rgba(59, 130, 246, 0.08), rgba(139, 92, 246, 0.05) 45%, transparent 80%),
+    var(--sidebar-bg) !important;
+  border-right: 1px solid var(--sidebar-border);
+  backdrop-filter: blur(32px) saturate(1.5);
+  -webkit-backdrop-filter: blur(32px) saturate(1.5);
+}
+
+.brand-logo {
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(15, 38, 72, 0.25), var(--glass-highlight);
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.new-chat-btn {
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #2563eb, #7c3aed) !important;
+  color: #fff !important;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, filter 0.2s ease;
+}
+
+.new-chat-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow: 0 14px 30px rgba(79, 70, 229, 0.45);
+}
+
+.new-chat-circle {
+  border: none;
+  background: linear-gradient(120deg, #2563eb, #7c3aed) !important;
+  color: #fff !important;
+  box-shadow: 0 8px 20px rgba(79, 70, 229, 0.4);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.new-chat-circle:hover {
+  transform: scale(1.08);
+}
+
+.sidebar-nav-item {
+  margin: 3px 10px;
+  width: calc(100% - 20px);
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.sidebar-nav-item:hover:not(.active) {
+  background: var(--ice-active);
+  transform: translateX(3px);
+}
+
+.sidebar-nav-item.active {
+  background: linear-gradient(120deg, #2563eb, #6d28d9) !important;
+  color: #fff !important;
+  border-color: transparent;
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+[data-theme='dark'] .sidebar-nav-item.active {
+  background: linear-gradient(120deg, #3b82f6, #8b5cf6) !important;
+}
+
+/* avatar di ujung sidebar diberi cincin kaca */
+.sidebar > .sidebar-nav-item:last-child,
+.sidebar-nav-item[class*='active'] {
+  position: relative;
+}
+
+/* --- Pemilih topik liquid glass (trigger + menu custom) --- */
+.topic-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.topic-select.is-open {
+  border-color: rgba(59, 130, 246, 0.5);
+  box-shadow: 0 12px 28px rgba(59, 130, 246, 0.2);
+}
+
+.topic-glass-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 240px;
+  z-index: 40;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--glass-card-strong);
+  backdrop-filter: blur(30px) saturate(1.45);
+  -webkit-backdrop-filter: blur(30px) saturate(1.45);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 22px 50px rgba(15, 38, 72, 0.22), var(--glass-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.topic-glass-opt {
+  text-align: left;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.topic-glass-opt:hover {
+  background: var(--ice-active);
+  transform: translateX(2px);
+}
+
+.topic-glass-opt.active {
+  background: linear-gradient(120deg, rgba(59, 130, 246, 0.2), rgba(99, 102, 241, 0.2));
+  font-weight: 700;
+}
+
+/* --- Profil Belajar: hero bergradasi agar perubahan terasa jelas --- */
+.lp-studio-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.lp-studio-card::before {
+  content: '';
+  position: absolute;
+  top: -70px;
+  left: -40px;
+  right: -40px;
+  height: 190px;
+  background: linear-gradient(
+    115deg,
+    rgba(37, 99, 235, 0.28),
+    rgba(124, 58, 237, 0.22) 48%,
+    rgba(14, 165, 233, 0.25)
+  );
+  filter: blur(46px);
+  pointer-events: none;
+}
+
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--glass-inner);
+  border: 1px solid var(--glass-border);
+}
+
+.lp-band-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acct-passport {
+  position: relative;
+  overflow: hidden;
+}
+
+.acct-passport::before {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -60px;
+  width: 320px;
+  height: 190px;
+  background: linear-gradient(115deg, rgba(14, 165, 233, 0.26), rgba(59, 130, 246, 0.16) 55%, transparent);
+  filter: blur(44px);
+  pointer-events: none;
+}

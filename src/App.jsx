@@ -65,6 +65,61 @@ import { extractDocumentContent } from './docParser.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
 
+// v0.6.7.4 — pemilih topik liquid glass (pengganti <select> native yang kaku)
+function TopicGlassSelect({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        className={`topic-select ${open ? 'is-open' : ''}`}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>{value || options[0] || '-'}</span>
+        <ChevronDown
+          size={14}
+          style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
+        />
+      </button>
+      {open && (
+        <div className="topic-glass-menu anim-ai-rise">
+          {options.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              className={`topic-glass-opt ${opt === value ? 'active' : ''}`}
+              onClick={() => {
+                onChange({ target: { value: opt } });
+                setOpen(false);
+              }}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const PROVIDER_ROWS = [
   ['openai', 'claude', 'gemini'],
   ['deepseek', 'openrouter', 'mistral'],
@@ -3916,17 +3971,11 @@ export default function App() {
                 </div>
 
                 {state.progress.topics.length > 0 && (
-                  <select
-                    className="topic-select"
+                  <TopicGlassSelect
                     value={selectedTopicObj?.name || ''}
+                    options={state.progress.topics.map((tItem) => tItem.name)}
                     onChange={(e) => setSelectedTopicName(e.target.value)}
-                  >
-                    {state.progress.topics.map((tItem) => (
-                      <option key={tItem.name} value={tItem.name}>
-                        {tItem.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
 
