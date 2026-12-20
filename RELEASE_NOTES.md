@@ -1,11 +1,8 @@
-# NORTH v0.6.7
+# NORTH v0.6.76
 
-Pembaruan pembacaan lampiran dokumen, perbaikan UI Pengaturan & dropdown model, kecepatan update Windows, dan kustomisasi desktop (tetap mempertahankan animasi v0.6.6.1):
-
-- **Baca Isi File PDF, DOCX, PPTX & XLSX di Chat**: Lampiran dokumen diekstrak langsung di perangkat secara lokal (termasuk fallback render halaman gambar untuk PDF hasil scan) sehingga AI benar-benar bisa membaca dan menganalisis isi modulmu.
-- **Tempel Gambar (`Ctrl+V` / `⌘V`) di Chat**: Paste screenshot atau gambar dari clipboard langsung ke kolom chat tanpa error.
-- **Dropdown Pilih Model Anti-Terpotong & Scroll Penuh**: Menu pilih model di Penyedia AI (Antigravity, Codex, dll.) kini dirender sebagai portal mengambang dengan deteksi arah otomatis (buka ke atas bila ruang bawah sempit) dan scrollbar yang bisa digulir lancar.
-- **Badge & Pill Liquid Glass Serasi**: Memperbaiki kotak putih kaku di atas header *Penyedia AI & Penggunaan* (`ph-active-chip`) dan badge sejenis agar menjadi kapsul Liquid Glass transparan yang menyatu dengan latar belakang di Light & Dark Mode.
-- **Update Windows Lebih Cepat + Progress Live**: Kompresi installer NSIS diubah ke `zlib` agar ekstraksi jauh lebih cepat, dilengkapi progress bar 0–100%, deteksi pembaruan otomatis saat aplikasi dibuka, dan versi dinamis di Tentang NORTH.
-- **Scroll Penuh di Pengaturan → Penyedia AI**: Memperbaiki batas tinggi modal agar seluruh daftar penyedia bisa di-scroll sampai paling bawah lengkap dengan scrollbar yang terlihat.
-- **Foto Profil & Wallpaper Aman di IndexedDB + 4K Liquid Glass Adaptif**: Gambar besar dipindahkan ke IndexedDB agar foto profil tidak hilang setelah update, wallpaper 4K tetap tajam, dan warna Liquid Glass menyesuaikan palet warna wallpaper secara otomatis.
+- **Liquid Glass bening ala macOS**: Menghapus lapisan warna pekat yang membuat kaca tampak butek saat memakai latar belakang kustom — kaca kini jernih dengan blur tinggi dan highlight tepi tipis.
+- **Perbaikan ganti latar belakang 4K**: Gambar kustom kini dirender via `blob:` URL agar tidak terpotong batas ukuran CSS WebView2, langsung mengganti latar belakang Pengaturan & Chat pada ketajaman penuh.
+- **Sidebar menyatu ala Gemini & desain ulang Profil Belajar**: Sidebar transparan menyatu mulus dengan latar belakang (tanpa kotak gelap/ungu mencolok), dan halaman Profil Belajar tampil bersih ala macOS System Settings.
+- **Footer Pengaturan tidak lagi menutupi konten**: Bilah *Data tersimpan lokal di perangkat | Simpan* kini terkunci rapi di dasar panel Pengaturan sementara area isi di atasnya menggulir mulus.
+- **Perbaikan pembacaan kuota Antigravity**: Sisa kuota `Remaining 100%` / `100% left` kini dibaca benar sebagai **0% terpakai** (lingkaran hijau), bukan penuh merah `100%`.
+- **Popup "Yang Baru" dinamis & deteksi pembaruan lebih cepat**: Catatan rilis diambil otomatis sesuai versi yang terpasang dengan tampilan bersih, dan cek pembaruan saat buka aplikasi jauh lebih cepat dengan timeout & cache-busting.

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
 import {
   Plus,
   User,
@@ -60,7 +59,7 @@ import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
 import ProvidersHub from './ProvidersHub.jsx';
-import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate } from './updater.js';
+import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate, fetchVersionReleaseNotes } from './updater.js';
 import { extractDocumentContent } from './docParser.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
@@ -334,12 +333,16 @@ export default function App() {
   const [attachments, setAttachments] = useState([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
+  const [whatsNewItems, setWhatsNewItems] = useState([
+    'Tampilan Liquid Glass bening ala macOS — bebas efek butek saat ganti latar belakang 4K.',
+    'Sidebar lebih menyatu dengan latar belakang (gaya Gemini) dan halaman Profil Belajar didesain ulang lebih bersih.',
+    'Perbaikan pembacaan kuota Antigravity (sisa 100% kini tampil hijau 0% terpakai, bukan penuh merah) dan footer Pengaturan tidak lagi menutupi konten.',
+    'Popup pembaruan muncul lebih cepat saat buka aplikasi serta menampilkan catatan rilis dinamis tiap versi.',
+  ]);
+  const [customBgRenderUrl, setCustomBgRenderUrl] = useState('');
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
-  const composerDockRef = useRef(null);
-  const pendingFlyIdRef = useRef(null);
-  const lastComposerRectRef = useRef(null);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -365,50 +368,64 @@ export default function App() {
     return () => mq?.removeEventListener?.('change', applyTheme);
   }, [state.settings.theme]);
 
-  // v0.6.6.1 — FLIP: bubble user "terbang" dari composer ke posisinya di chat
-  useEffect(() => {
-    const flyId = pendingFlyIdRef.current;
-    if (!flyId) return;
-    pendingFlyIdRef.current = null;
-    const row = document.querySelector(`[data-msg-id="${flyId}"]`);
-    const bubble = row?.querySelector('.user-bubble');
-    const from = lastComposerRectRef.current;
-    if (!row || !bubble || !from) return;
-    const b = bubble.getBoundingClientRect();
-    const dx = from.left + from.width / 2 - (b.left + b.width / 2);
-    const dy = from.top + from.height / 2 - (b.top + b.height / 2);
-    if (Math.abs(dx) > 1200 || Math.abs(dy) > 1200) return;
-    bubble.style.setProperty('--fly-dx', `${dx}px`);
-    bubble.style.setProperty('--fly-dy', `${dy}px`);
-    row.classList.remove('anim-user-slide');
-    row.classList.add('anim-user-fly');
-    const clear = () => row.classList.remove('anim-user-fly');
-    bubble.addEventListener('animationend', clear, { once: true });
-  }, [state.conversations]);
-
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Sync custom local background & adaptive Liquid Glass tint globally
+  // Convert custom 4K dataUrl into a lightweight blob: URL so WebView2/WKWebView never drops large CSS variables
   useEffect(() => {
     const customBg = state.settings?.customBgDataUrl;
-    const tintRgb = state.settings?.customBgTintRgb;
-    if (customBg && customBg !== 'idb://custom_bg') {
-      document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
-      document.documentElement.setAttribute('data-custom-bg', 'true');
-      if (tintRgb) {
-        document.documentElement.style.setProperty('--custom-glass-rgb', tintRgb);
-      } else {
-        document.documentElement.style.removeProperty('--custom-glass-rgb');
-      }
-    } else {
+    if (!customBg || customBg === 'idb://custom_bg') {
+      setCustomBgRenderUrl('');
       document.documentElement.style.removeProperty('--custom-bg-image');
       document.documentElement.style.removeProperty('--custom-glass-rgb');
       document.documentElement.removeAttribute('data-custom-bg');
+      return;
     }
-  }, [state.settings?.customBgDataUrl, state.settings?.customBgTintRgb]);
+
+    let revokedUrl = '';
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(customBg);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        if (!active) {
+          URL.revokeObjectURL(objUrl);
+          return;
+        }
+        revokedUrl = objUrl;
+        setCustomBgRenderUrl(objUrl);
+        document.documentElement.style.setProperty('--custom-bg-image', `url("${objUrl}")`);
+        document.documentElement.setAttribute('data-custom-bg', 'true');
+      } catch {
+        if (!active) return;
+        setCustomBgRenderUrl(customBg);
+        document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
+        document.documentElement.setAttribute('data-custom-bg', 'true');
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (revokedUrl) URL.revokeObjectURL(revokedUrl);
+    };
+  }, [state.settings?.customBgDataUrl]);
+
+  // Dynamically load live release notes for What's New modal so every update displays fresh notes
+  useEffect(() => {
+    if (whatsNewDismissed || state.lastSeenVersion === APP_VERSION) return;
+    let alive = true;
+    fetchVersionReleaseNotes(APP_VERSION).then((bullets) => {
+      if (alive && Array.isArray(bullets) && bullets.length > 0) {
+        setWhatsNewItems(bullets);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [whatsNewDismissed, state.lastSeenVersion]);
 
   // Global Working Keyboard Shortcuts (Windows Ctrl + macOS ⌘)
   useEffect(() => {
@@ -1019,7 +1036,7 @@ export default function App() {
 
   // Allow Ctrl+V / Cmd+V image paste anywhere in Chat view
   useEffect(() => {
-    if (state.screen !== 'app' || state.activeTab !== 'chat') return;
+    if (screen !== 'app' || activeTab !== 'chat') return;
     const onWinPaste = (e) => {
       if (e.defaultPrevented) return;
       const target = e.target;
@@ -1034,7 +1051,7 @@ export default function App() {
     };
     window.addEventListener('paste', onWinPaste);
     return () => window.removeEventListener('paste', onWinPaste);
-  }, [state.screen, state.activeTab]);
+  }, [screen, activeTab]);
 
   async function handleAttachFiles(e, isFolder = false) {
     const files = Array.from(e.target.files || []);
@@ -1355,9 +1372,6 @@ export default function App() {
     setAttachments([]);
     setChatError('');
 
-    const dockEl = composerDockRef.current;
-    lastComposerRectRef.current = dockEl ? dockEl.getBoundingClientRect() : null;
-
     const convId = activeConv.id;
     const convTopic = activeConv.topic || state.profile.topics[0] || '';
     const attTextBlocks = curAtts
@@ -1385,8 +1399,6 @@ export default function App() {
           ? `${text.slice(0, 42)}…`
           : text
         : activeConv.title;
-
-    pendingFlyIdRef.current = userMsg.id;
 
     updateState((prev) => ({
       ...prev,
@@ -2453,44 +2465,14 @@ export default function App() {
      ======================================================================== */
   if (state.screen === 'settings') {
     const s = state.settings;
-    const setSetting = (key, val, ev) => {
-      const apply = () =>
-        updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
-
-      // v0.6.6.1 — Theme orb reveal (View Transitions API, fallback = instant switch)
-      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (key === 'theme' && ev && !reduceMotion && typeof document.startViewTransition === 'function') {
-        const dark =
-          val === 'Gelap' ||
-          (val === 'Sistem' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-        const x = ev.clientX || window.innerWidth / 2;
-        const y = ev.clientY || 0;
-        const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-        const transition = document.startViewTransition(() => {
-          flushSync(apply);
-        });
-        transition.ready
-          .then(() => {
-            document.documentElement.animate(
-              {
-                clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
-              },
-              {
-                duration: 480,
-                easing: 'cubic-bezier(0.22, 0.85, 0.3, 1)',
-                pseudoElement: '::view-transition-new(root)',
-              }
-            );
-          })
-          .catch(() => {});
-        return;
-      }
-      apply();
-    };
+    const setSetting = (key, val) =>
+      updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
 
     return (
-      <div className="bg-settings-screen">
+      <div
+        className="bg-settings-screen"
+        style={customBgRenderUrl ? { backgroundImage: `url("${customBgRenderUrl}")` } : undefined}
+      >
         <button
           type="button"
           className="settings-back-btn"
@@ -2527,6 +2509,7 @@ export default function App() {
           </div>
 
           <div className="settings-right">
+            <div className="settings-scroll-body">
             {settingsTab === 'umum' && (
               <>
                 <h3 className="settings-panel-title">{t(lang, 'general')}</h3>
@@ -2576,7 +2559,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={(e) => setSetting('theme', opt.val, e)}
+                        onClick={() => setSetting('theme', opt.val)}
                       >
                         {opt.label}
                       </button>
@@ -2663,7 +2646,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={(e) => setSetting('theme', opt.val, e)}
+                        onClick={() => setSetting('theme', opt.val)}
                       >
                         {opt.label}
                       </button>
@@ -2681,8 +2664,8 @@ export default function App() {
                     <div
                       className="settings-bg-thumb"
                       style={{
-                        backgroundImage: s.customBgDataUrl
-                          ? `url("${s.customBgDataUrl}")`
+                        backgroundImage: customBgRenderUrl
+                          ? `url("${customBgRenderUrl}")`
                           : "url('/bg-app.jpg')",
                       }}
                     />
@@ -2816,6 +2799,7 @@ export default function App() {
               </>
             )}
 
+            </div>
             <div className="settings-footer">
               <span className="settings-lock-note">
                 <Lock size={14} />
@@ -2961,18 +2945,12 @@ export default function App() {
             <h2 className="whatsnew-title">{t(lang, 'whatsNewTitle')}</h2>
             <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
             <ul className="whatsnew-list">
-              <li>
-                <span className="whatsnew-ico"><Sparkles size={14} /></span>
-                <span>Baca isi file PDF, DOCX, PPTX & XLSX langsung di chat + tempel gambar Ctrl+V / ⌘V, wallpaper 4K tajam dengan Liquid Glass adaptif, serta dropdown model & badge Pengaturan yang lebih rapi.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><Cpu size={14} /></span>
-                <span>Pembaruan Windows jauh lebih cepat dengan progress bar langsung, notifikasi otomatis muncul saat buka aplikasi, dan Penyedia AI kini mulus di-scroll hingga paling bawah.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><User size={14} /></span>
-                <span>Foto profil & wallpaper kini tersimpan aman di IndexedDB (tidak hilang saat update) + animasi tombol yang lebih responsif dan playful.</span>
-              </li>
+              {whatsNewItems.map((item, idx) => (
+                <li key={idx}>
+                  <span className="whatsnew-dot" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
             </ul>
             <button
               type="button"
@@ -3034,11 +3012,7 @@ export default function App() {
   return (
     <div
       className="app-shell"
-      style={
-        state.settings?.customBgDataUrl
-          ? { '--custom-bg-image': `url("${state.settings.customBgDataUrl}")` }
-          : undefined
-      }
+      style={customBgRenderUrl ? { backgroundImage: `url("${customBgRenderUrl}")` } : undefined}
     >
       {/* CLEANER SIDEBAR */}
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -3449,8 +3423,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* TAB CONTENT STAGE — v0.6.6.1 liquid tab transition */}
-        <div className="tab-stage" key={state.activeTab}>
         {/* TAB: CHAT & QUIZ */}
         {state.activeTab === 'chat' && (
           <>
@@ -3458,7 +3430,7 @@ export default function App() {
               <div className="chat-stream">
                 {activeConv?.messages?.map((msg) =>
                   msg.role === 'user' ? (
-                    <div key={msg.id} data-msg-id={msg.id} className="msg-row-user anim-user-slide">
+                    <div key={msg.id} className="msg-row-user anim-user-slide">
                       <div className="user-bubble">
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="msg-att-row">
@@ -3695,7 +3667,7 @@ export default function App() {
             />
 
             {/* Search-Expand Floating Composer with Inline Attachments & Stop AI */}
-            <form className="composer-dock" ref={composerDockRef} onSubmit={handleSendMessage}>
+            <form className="composer-dock" onSubmit={handleSendMessage}>
               <div
                 className={`composer-box ${
                   composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
@@ -3922,7 +3894,6 @@ export default function App() {
                     )}
                   </div>
                   <div>
-                    <div className="lp-eyebrow">{t(lang, 'learningCompass')}</div>
                     <h2 className="lp-title">{t(lang, 'learningProfile')}</h2>
                     <p className="lp-subtitle">{t(lang, 'profileSub')}</p>
                   </div>
@@ -4308,7 +4279,6 @@ export default function App() {
             </div>
           </div>
         )}
-        </div>
 
         {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}

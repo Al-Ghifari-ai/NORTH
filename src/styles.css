@@ -6649,142 +6649,351 @@ select.topic-select option {
 }
 
 
-/* === v0.6.7 POLISH: SCROLLBAR, 4K ADAPTIVE LIQUID GLASS, LIVE UPDATE PROGRESS & PLAYFUL BUTTONS === */
+/* === v0.6.76: CRYSTAL-CLEAR macOS LIQUID GLASS, GEMINI SEAMLESS SIDEBAR, PINNED SETTINGS FOOTER, CLEAN PROFIL BELAJAR & WHAT'S NEW === */
 
-/* 1. Settings Modal: enforce bounded grid row height so .settings-right ALWAYS scrolls to bottom */
+/* 1. Settings Modal Layout: pinned bottom footer, clean inner scroll body (NEVER floating in middle!) */
 .settings-modal {
   height: min(680px, 85vh) !important;
   max-height: 85vh !important;
   grid-template-rows: minmax(0, 1fr) !important;
+  border-radius: 26px !important;
+  background: rgba(255, 255, 255, 0.48) !important;
+  backdrop-filter: blur(40px) saturate(190%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(190%) brightness(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
+  box-shadow: 0 28px 72px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+[data-theme='dark'] .settings-modal {
+  background: rgba(12, 18, 30, 0.38) !important;
+  backdrop-filter: blur(40px) saturate(185%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(185%) brightness(1.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 28px 76px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 
 .settings-left {
   height: 100%;
   min-height: 0;
   overflow-y: auto;
+  background: rgba(255, 255, 255, 0.14);
+  border-right: 1px solid rgba(255, 255, 255, 0.34);
+}
+
+[data-theme='dark'] .settings-left {
+  background: rgba(255, 255, 255, 0.03);
+  border-right-color: rgba(255, 255, 255, 0.10);
 }
 
 .settings-right {
+  display: flex !important;
+  flex-direction: column !important;
   height: 100% !important;
   min-height: 0 !important;
-  max-height: none !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+.settings-scroll-body {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
+  padding: 26px 28px 20px !important;
   scrollbar-width: thin;
-  scrollbar-color: rgba(15, 38, 72, 0.28) transparent;
+  scrollbar-color: rgba(15, 38, 72, 0.24) transparent;
 }
 
-[data-theme='dark'] .settings-right {
-  scrollbar-color: rgba(186, 214, 255, 0.32) transparent;
+[data-theme='dark'] .settings-scroll-body {
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
 }
 
-.settings-right::-webkit-scrollbar {
-  width: 8px;
+.settings-scroll-body::-webkit-scrollbar {
+  width: 7px;
 }
 
-.settings-right::-webkit-scrollbar-track {
+.settings-scroll-body::-webkit-scrollbar-track {
   background: transparent;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 
-.settings-right::-webkit-scrollbar-thumb {
-  background: rgba(15, 38, 72, 0.24);
+.settings-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(15, 38, 72, 0.22);
   border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
 }
 
-.settings-right::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 38, 72, 0.42);
-  background-clip: padding-box;
+[data-theme='dark'] .settings-scroll-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
 }
 
-[data-theme='dark'] .settings-right::-webkit-scrollbar-thumb {
-  background: rgba(186, 214, 255, 0.26);
-  background-clip: padding-box;
+.settings-footer {
+  flex-shrink: 0 !important;
+  margin-top: 0 !important;
+  padding: 14px 28px !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
 }
 
-[data-theme='dark'] .settings-right::-webkit-scrollbar-thumb:hover {
-  background: rgba(186, 214, 255, 0.46);
-  background-clip: padding-box;
+[data-theme='dark'] .settings-footer {
+  border-top-color: rgba(255, 255, 255, 0.10) !important;
+  background: rgba(10, 15, 26, 0.28) !important;
 }
 
-.settings-body {
-  flex: 1 0 auto !important;
-  padding-bottom: 28px !important;
-}
-
-/* 2. Crisp 4K Custom Wallpaper & Adaptive Liquid Glass Tint */
+/* 2. Crisp 4K Custom Wallpaper (zero dark muddy veil blocking the image) */
 [data-custom-bg='true'] .app-shell,
 [data-custom-bg='true'] .bg-settings-screen {
   image-rendering: high-quality;
   background-size: cover !important;
   background-position: center center !important;
+  background-repeat: no-repeat !important;
 }
 
-[data-custom-bg='true'] {
-  --glass-sidebar: linear-gradient(
-    180deg,
-    rgba(var(--custom-glass-rgb, 240, 246, 255), 0.72) 0%,
-    rgba(255, 255, 255, 0.62) 100%
-  );
-  --glass-card: rgba(var(--custom-glass-rgb, 244, 248, 255), 0.68);
-  --glass-card-strong: rgba(var(--custom-glass-rgb, 244, 248, 255), 0.80);
-  --glass-border: rgba(255, 255, 255, 0.66);
+[data-theme='dark'][data-custom-bg='true'] .app-shell::before,
+[data-theme='dark'][data-custom-bg='true'] .bg-settings-screen::before {
+  background: rgba(6, 10, 18, 0.26) !important;
 }
 
-[data-theme='dark'][data-custom-bg='true'] {
-  --glass-sidebar: linear-gradient(
-    180deg,
-    rgba(var(--custom-glass-rgb, 18, 28, 46), 0.64) 0%,
-    rgba(10, 14, 22, 0.74) 100%
-  );
-  --glass-card: rgba(var(--custom-glass-rgb, 20, 30, 48), 0.58);
-  --glass-card-strong: rgba(var(--custom-glass-rgb, 16, 24, 38), 0.78);
-  --glass-border: rgba(255, 255, 255, 0.16);
+/* 3. Gemini-Style Seamless Translucent Sidebar (blends effortlessly with background, zero purple AI-slop box) */
+.sidebar {
+  margin: 0 !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.36) !important;
+  background: rgba(255, 255, 255, 0.24) !important;
+  backdrop-filter: blur(36px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(185%) !important;
+  box-shadow: none !important;
 }
 
-[data-custom-bg='true'] .sidebar,
-[data-custom-bg='true'] .settings-modal,
-[data-custom-bg='true'] .composer-box,
-[data-custom-bg='true'] .ai-card,
-[data-custom-bg='true'] .profile-hero-card,
-[data-custom-bg='true'] .acct-card,
-[data-custom-bg='true'] .topbar-pill-btn,
-[data-custom-bg='true'] .quiz-cta-btn {
-  transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+[data-theme='dark'] .sidebar {
+  border-right: 1px solid rgba(255, 255, 255, 0.10) !important;
+  background: rgba(10, 16, 28, 0.26) !important;
+  backdrop-filter: blur(36px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
+  box-shadow: none !important;
 }
 
-[data-custom-bg='true'] .sidebar {
-  background: var(--glass-sidebar) !important;
-  backdrop-filter: blur(26px) saturate(1.35) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(1.35) !important;
+.sidebar-nav-item.active,
+.sidebar-nav-btn.active {
+  background: rgba(255, 255, 255, 0.56) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
 }
 
-[data-custom-bg='true'] .settings-modal {
-  background: var(--glass-card-strong) !important;
-  backdrop-filter: blur(28px) saturate(1.35) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(1.35) !important;
+[data-theme='dark'] .sidebar-nav-item.active,
+[data-theme='dark'] .sidebar-nav-btn.active {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
 }
 
-[data-custom-bg='true'] .ai-card,
-[data-custom-bg='true'] .composer-box {
-  background: var(--glass-card) !important;
-  backdrop-filter: blur(24px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
+/* 4. Crystal-Clear macOS Liquid Glass across Main Chat Cards & Composer */
+.ai-card,
+.composer-box {
+  background: rgba(255, 255, 255, 0.52) !important;
+  backdrop-filter: blur(34px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
 }
 
-[data-theme='dark'][data-custom-bg='true'] .ai-card {
-  background: rgba(var(--custom-glass-rgb, 18, 26, 40), 0.66) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+[data-theme='dark'] .ai-card,
+[data-theme='dark'] .composer-box {
+  background: rgba(12, 18, 30, 0.36) !important;
+  backdrop-filter: blur(34px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
-[data-theme='dark'][data-custom-bg='true'] .composer-box {
-  background: rgba(var(--custom-glass-rgb, 18, 26, 40), 0.72) !important;
+/* 5. Profil Belajar Clean Redesign (macOS System Settings aesthetic, zero purple glow / AI-slop) */
+.lp-sheet,
+.profile-card,
+.profile-hero-card {
+  background: rgba(255, 255, 255, 0.48) !important;
+  backdrop-filter: blur(40px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.70) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+}
+
+[data-theme='dark'] .lp-sheet,
+[data-theme='dark'] .profile-card,
+[data-theme='dark'] .profile-hero-card {
+  background: rgba(12, 18, 30, 0.36) !important;
+  backdrop-filter: blur(40px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.lp-spec-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+  margin-top: 18px !important;
+  padding-top: 6px !important;
+}
+
+[data-theme='dark'] .lp-spec-grid {
+  border-top-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+.lp-spec-cell {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+  border-radius: 0 !important;
+  padding: 16px 12px !important;
+  box-shadow: none !important;
+}
+
+[data-theme='dark'] .lp-spec-cell {
+  background: transparent !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.lp-spec-cell:nth-last-child(-n+2) {
+  border-bottom: none !important;
+}
+
+/* 6. What's New Modal Redesign (Clean macOS Glass Sheet, zero AI-slop icon circles or neon CTA) */
+.whatsnew-modal {
+  max-width: 440px !important;
+  padding: 26px 28px !important;
+  border-radius: 26px !important;
+  background: rgba(255, 255, 255, 0.62) !important;
+  backdrop-filter: blur(42px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(195%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow: 0 28px 72px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+[data-theme='dark'] .whatsnew-modal {
+  background: rgba(14, 20, 32, 0.56) !important;
+  backdrop-filter: blur(42px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(42px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 30px 76px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.whatsnew-ver-pill {
+  background: rgba(15, 23, 42, 0.08) !important;
+  color: var(--ink) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  font-weight: 600 !important;
+}
+
+[data-theme='dark'] .whatsnew-ver-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-/* 3. Live Update Progress Bar inside Update Toast */
+.whatsnew-list {
+  margin: 18px 0 22px !important;
+  padding: 16px 0 !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  gap: 12px !important;
+}
+
+[data-theme='dark'] .whatsnew-list {
+  border-top-color: rgba(255, 255, 255, 0.10);
+  border-bottom-color: rgba(255, 255, 255, 0.10);
+}
+
+.whatsnew-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  opacity: 0.55;
+  flex-shrink: 0;
+  margin-top: 8px;
+}
+
+.whatsnew-cta-btn {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18) !important;
+}
+
+[data-theme='dark'] .whatsnew-cta-btn {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+  border-color: transparent !important;
+}
+
+/* 7. Harmonized Liquid Glass Pills, Portal Model Dropdown & Live Update Progress */
+.ph-active-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  margin-bottom: 10px !important;
+  background: rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(20px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(170%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.56) !important;
+  color: var(--ink) !important;
+}
+
+[data-theme='dark'] .ph-active-chip {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: rgba(241, 245, 249, 0.94) !important;
+}
+
+.lp-topic-pill,
+.inline-quiz-badge,
+.settings-pill-badge {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.36) !important;
+  backdrop-filter: blur(18px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.56) !important;
+}
+
+[data-theme='dark'] .lp-topic-pill,
+[data-theme='dark'] .inline-quiz-badge,
+[data-theme='dark'] .settings-pill-badge {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.glass-select-portal {
+  position: fixed !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding: 6px !important;
+  border-radius: 16px !important;
+  background: rgba(248, 251, 255, 0.86) !important;
+  backdrop-filter: blur(32px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.84) !important;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+  scrollbar-width: thin;
+}
+
+[data-theme='dark'] .glass-select-portal {
+  background: rgba(14, 20, 34, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
 .update-progress-track {
   width: 100%;
   height: 6px;
@@ -6803,235 +7012,4 @@ select.topic-select option {
   border-radius: 999px;
   background: linear-gradient(90deg, #3b82f6, #22c55e);
   transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 4. Playful Spring Micro-Animations on Buttons & Interactive Controls */
-.btn-primary,
-.btn-white-outline,
-.new-chat-btn,
-.quiz-cta-btn,
-.topbar-pill-btn,
-.settings-nav-btn,
-.sidebar-nav-btn,
-.settings-back-btn,
-.update-btn-primary,
-.update-btn-later,
-.whatsnew-cta-btn,
-.provider-card-btn,
-.acct-edit-btn {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
-              box-shadow 0.22s ease,
-              background-color 0.2s ease,
-              border-color 0.2s ease,
-              color 0.2s ease !important;
-}
-
-.btn-primary:hover,
-.new-chat-btn:hover,
-.quiz-cta-btn:hover,
-.update-btn-primary:hover,
-.whatsnew-cta-btn:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 10px 24px rgba(15, 38, 72, 0.18);
-}
-
-.btn-white-outline:hover,
-.topbar-pill-btn:hover,
-.settings-back-btn:hover,
-.update-btn-later:hover,
-.acct-edit-btn:hover {
-  transform: translateY(-1.5px) scale(1.02);
-}
-
-.settings-nav-btn:hover,
-.sidebar-nav-btn:hover {
-  transform: translateX(3px);
-}
-
-.btn-primary:active,
-.btn-white-outline:active,
-.new-chat-btn:active,
-.quiz-cta-btn:active,
-.topbar-pill-btn:active,
-.settings-nav-btn:active,
-.sidebar-nav-btn:active,
-.settings-back-btn:active,
-.update-btn-primary:active,
-.update-btn-later:active,
-.whatsnew-cta-btn:active,
-.acct-edit-btn:active {
-  transform: scale(0.95) !important;
-}
-
-
-/* === v0.6.7 UI POLISH: PORTAL MODEL DROPDOWN & HARMONIZED LIQUID GLASS PILLS === */
-
-/* Harmonize .ph-active-chip and status badges so they are rounded translucent Liquid Glass pills (never boxy white strips) */
-.ph-active-chip {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  padding: 6px 14px !important;
-  border-radius: 999px !important;
-  margin-bottom: 10px !important;
-  background: rgba(255, 255, 255, 0.36) !important;
-  backdrop-filter: blur(18px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.56) !important;
-  box-shadow: 0 4px 14px rgba(15, 38, 72, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
-  color: var(--ink) !important;
-}
-
-[data-theme='dark'] .ph-active-chip {
-  background: rgba(255, 255, 255, 0.09) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  color: rgba(241, 245, 249, 0.92) !important;
-}
-
-.lp-topic-pill,
-.inline-quiz-badge,
-.settings-pill-badge {
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.38) !important;
-  backdrop-filter: blur(16px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(155%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.56) !important;
-}
-
-[data-theme='dark'] .lp-topic-pill,
-[data-theme='dark'] .inline-quiz-badge,
-[data-theme='dark'] .settings-pill-badge {
-  background: rgba(255, 255, 255, 0.10) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-}
-
-.ph-active-tag {
-  border-radius: 999px !important;
-  padding: 3px 10px !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(16, 185, 129, 0.26) !important;
-}
-
-/* Floating Portal Model Select Menu: never clipped, smooth visible scrollbar, cohesive Liquid Glass */
-.glass-select-portal {
-  position: fixed !important;
-  overflow-y: auto !important;
-  overscroll-behavior: contain;
-  padding: 6px !important;
-  border-radius: 16px !important;
-  background: rgba(244, 249, 255, 0.88) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.84) !important;
-  box-shadow: 0 18px 44px rgba(15, 38, 72, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(15, 38, 72, 0.26) transparent;
-}
-
-.glass-select-portal::-webkit-scrollbar {
-  width: 7px;
-}
-
-.glass-select-portal::-webkit-scrollbar-track {
-  background: transparent;
-  margin: 6px 0;
-}
-
-.glass-select-portal::-webkit-scrollbar-thumb {
-  background: rgba(15, 38, 72, 0.26);
-  border-radius: 999px;
-}
-
-[data-theme='dark'] .glass-select-portal {
-  background: rgba(15, 23, 42, 0.90) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-  scrollbar-color: rgba(186, 214, 255, 0.30) transparent;
-}
-
-[data-theme='dark'] .glass-select-portal::-webkit-scrollbar-thumb {
-  background: rgba(186, 214, 255, 0.30);
-}
-
-/* ==========================================================================
-   v0.6.6.1 — POLISH MOTION PACK
-   1) Liquid tab transition  2) Theme orb reveal  3) Send-bubble FLIP
-   4) Quiz result count-up + confetti  5) Press-down feedback
-   ========================================================================== */
-
-/* 1) Liquid tab transition — dipasang di <div class="tab-stage" key={activeTab}> */
-.tab-stage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  animation: tabStageLiquidIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes tabStageLiquidIn {
-  0% { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(6px); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
-}
-
-/* 2) Theme orb reveal — View Transitions API (clip-path dijalankan dari JS) */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-/* 3) Send-bubble FLIP — bubble user terbang dari composer ke slotnya */
-@keyframes userBubbleFlyFromComposer {
-  0% { opacity: 0; transform: translate(var(--fly-dx, 0px), var(--fly-dy, 48px)) scale(0.8); filter: blur(3px); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: translate(0, 0) scale(1); filter: blur(0); }
-}
-
-.anim-user-fly .user-bubble {
-  animation: userBubbleFlyFromComposer 460ms cubic-bezier(0.2, 0.85, 0.3, 1.06) both;
-}
-
-/* 4) Quiz result confetti (tanpa library) */
-.quiz-result-card { position: relative; overflow: hidden; }
-
-.quiz-confetti-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 2;
-}
-
-.quiz-confetti-piece {
-  position: absolute;
-  left: 50%;
-  top: 26%;
-  width: 7px;
-  height: 11px;
-  border-radius: 2px;
-  opacity: 0;
-  transform: translate(-50%, -50%);
-  animation: quizConfettiBurst 1150ms cubic-bezier(0.2, 0.8, 0.25, 1) var(--cd, 0ms) both;
-}
-
-@keyframes quizConfettiBurst {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
-  12% { opacity: 1; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--cx, 0px)), calc(-50% + var(--cy, 0px))) rotate(var(--cr, 0deg)); }
-}
-
-/* 5) Press-down feedback — pakai properti `scale` agar tidak menimpa `transform` */
-@media (prefers-reduced-motion: no-preference) {
-  button { transition: scale 140ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
-  button:not(:disabled):active { scale: 0.97; }
-}
-
-/* Accessibility — hormati preferensi reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  .tab-stage { animation: none; }
-  .anim-user-fly .user-bubble { animation: none; }
-  .quiz-confetti-layer { display: none; }
 }
