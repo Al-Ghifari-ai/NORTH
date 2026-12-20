@@ -1,27 +1,8 @@
-# NORTH v0.6.7.5
+# NORTH v0.6.76
 
-Hasil audit bug, animasi, dan keamanan atas laporan "error lagi" di panel Penyedia AI (v0.6.7.4).
-
-## 🐞 Perbaikan
-
-- **Footer Pengaturan tidak lagi melayang menutupi drawer Penyedia AI** (bug yang terlihat sebagai "error": bar gelap "Simpan" menimpa pilihan model & kartu provider). Footer kini mengalir normal di akhir konten — tidak ada elemen yang tertutup.
-
-## 🔐 Keamanan
-
-- **Link di jawaban AI kini terbuka di browser sistem** (`target="_blank"` + `rel="noreferrer noopener"`) — sebelumnya link eksternal menavigasi jendela aplikasi itu sendiri.
-- **CSP diperkuat**: `object-src 'none'; base-uri 'self'; form-action 'self'` ditambahkan (pencegahan eksekusi objek/plugin, base-url hijacking, dan form-action injection).
-- Hasil audit lain: rendering markdown sudah aman (`html: false`, semua HTML dari AI di-escape), tidak ada `eval`/`new Function`, updater tetap terverifikasi pubkey + endpoint https, validasi nama file update sudah ada, dan permission plugin Tauri sudah minimal.
-
-## 📋 Catatan audit (tanpa perubahan)
-
-- API key penyedia AI tersimpan di localStorage WebView2 (profil per-user di perangkat Anda). Rencana ke depan: migrasi ke penyimpanan terenkripsi khusus desktop.
-- Animasi: semua animasi baru sudah menghormati `prefers-reduced-motion`; tidak ada kebocoran `setInterval`.
-
-## 📦 Downloads
-
-| Platform | File | Type |
-| --- | --- | --- |
-| **Windows 10/11 (x64)** | `NORTH-0.6.7.5-windows-x64.exe` | NSIS installer |
-| **macOS 13+ (Apple Silicon M-Series)** | `NORTH-0.6.7.5-macos-apple-silicon.dmg` | DMG installer |
-
-> Download directly from the **Assets** section below.
+- **Liquid Glass bening ala macOS**: Menghapus lapisan warna pekat yang membuat kaca tampak butek saat memakai latar belakang kustom — kaca kini jernih dengan blur tinggi dan highlight tepi tipis.
+- **Perbaikan ganti latar belakang 4K**: Gambar kustom kini dirender via `blob:` URL agar tidak terpotong batas ukuran CSS WebView2, langsung mengganti latar belakang Pengaturan & Chat pada ketajaman penuh.
+- **Sidebar menyatu ala Gemini & desain ulang Profil Belajar**: Sidebar transparan menyatu mulus dengan latar belakang (tanpa kotak gelap/ungu mencolok), dan halaman Profil Belajar tampil bersih ala macOS System Settings.
+- **Footer Pengaturan tidak lagi menutupi konten**: Bilah *Data tersimpan lokal di perangkat | Simpan* kini terkunci rapi di dasar panel Pengaturan sementara area isi di atasnya menggulir mulus.
+- **Perbaikan pembacaan kuota Antigravity**: Sisa kuota `Remaining 100%` / `100% left` kini dibaca benar sebagai **0% terpakai** (lingkaran hijau), bukan penuh merah `100%`.
+- **Popup "Yang Baru" dinamis & deteksi pembaruan lebih cepat**: Catatan rilis diambil otomatis sesuai versi yang terpasang dengan tampilan bersih, dan cek pembaruan saat buka aplikasi jauh lebih cepat dengan timeout & cache-busting.

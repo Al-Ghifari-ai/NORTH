@@ -1484,10 +1484,15 @@ fn extract_first_percent(text: &str) -> Option<u8> {
             || lower.contains("limit")
             || lower.contains("used")
             || lower.contains("remaining")
+            || lower.contains("left")
             || lower.contains("kuota");
         if !is_quota_line {
             continue;
         }
+        let is_remaining = lower.contains("remaining")
+            || lower.contains("left")
+            || lower.contains("tersisa")
+            || lower.contains("sisa");
         let bytes = line.as_bytes();
         for (idx, &b) in bytes.iter().enumerate() {
             if b == b'%' && idx > 0 {
@@ -1498,7 +1503,8 @@ fn extract_first_percent(text: &str) -> Option<u8> {
                 if start < idx {
                     if let Ok(val) = line[start..idx].parse::<f64>() {
                         if (0.0..=100.0).contains(&val) {
-                            return Some(val.round() as u8);
+                            let rounded = val.round() as u8;
+                            return Some(if is_remaining { 100u8.saturating_sub(rounded) } else { rounded });
                         }
                     }
                 }

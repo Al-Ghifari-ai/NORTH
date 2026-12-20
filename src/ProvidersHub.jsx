@@ -464,7 +464,12 @@ export default function ProvidersHub({
               const isExpanded = expandedCli === prov.id;
               const isConnected = Boolean(info?.loggedIn || state.cliConnectedMap?.[prov.cliKind]);
               const isInstalled = Boolean(info?.installed);
-              const pct = info?.percentUsed;
+              const rawPct = info?.percentUsed;
+              const headlineLooksRemaining = /\b(remaining|left|tersisa|sisa)\b/i.test(info?.headline || '');
+              const pct =
+                typeof rawPct === 'number' && !Number.isNaN(rawPct) && headlineLooksRemaining && rawPct >= 95 && (state.cliUsageCounts?.[prov.cliKind] || 0) < 25
+                  ? Math.max(0, 100 - rawPct)
+                  : rawPct;
               const models =
                 state.detectedModels?.[prov.id]?.length > 0
                   ? state.detectedModels[prov.id]

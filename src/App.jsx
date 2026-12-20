@@ -60,7 +60,7 @@ import MarkdownView from './markdown.jsx';
 import MountainProgress from './MountainProgress.jsx';
 import QuizCard from './QuizCard.jsx';
 import ProvidersHub from './ProvidersHub.jsx';
-import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate } from './updater.js';
+import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate, fetchVersionReleaseNotes } from './updater.js';
 import { extractDocumentContent } from './docParser.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
@@ -389,6 +389,13 @@ export default function App() {
   const [attachments, setAttachments] = useState([]);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
+  const [whatsNewItems, setWhatsNewItems] = useState([
+    'Tampilan Liquid Glass bening ala macOS — bebas efek butek saat ganti latar belakang 4K.',
+    'Sidebar lebih menyatu dengan latar belakang (gaya Gemini) dan halaman Profil Belajar didesain ulang lebih bersih.',
+    'Perbaikan pembacaan kuota Antigravity (sisa 100% kini tampil hijau 0% terpakai, bukan penuh merah) dan footer Pengaturan tidak lagi menutupi konten.',
+    'Popup pembaruan muncul lebih cepat saat buka aplikasi serta menampilkan catatan rilis dinamis tiap versi.',
+  ]);
+  const [customBgRenderUrl, setCustomBgRenderUrl] = useState('');
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
@@ -446,52 +453,58 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  // Sync custom local background & adaptive Liquid Glass tint globally
+  // Convert custom 4K dataUrl into a lightweight blob: URL so WebView2/WKWebView never drops large CSS variables
   useEffect(() => {
     const customBg = state.settings?.customBgDataUrl;
-    const tintRgb = state.settings?.customBgTintRgb;
+    let active = true;
+    let revokedUrl = '';
 
-    const applyBg = (url) => {
-      document.documentElement.style.setProperty('--custom-bg-image', `url("${url}")`);
-      document.documentElement.setAttribute('data-custom-bg', 'true');
-      if (tintRgb) {
-        document.documentElement.style.setProperty('--custom-glass-rgb', tintRgb);
-      } else {
-        document.documentElement.style.removeProperty('--custom-glass-rgb');
+    const applyFromUrl = async (src) => {
+      try {
+        const res = await fetch(src);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        if (!active) {
+          URL.revokeObjectURL(objUrl);
+          return;
+        }
+        revokedUrl = objUrl;
+        setCustomBgRenderUrl(objUrl);
+        document.documentElement.style.setProperty('--custom-bg-image', `url("${objUrl}")`);
+        document.documentElement.setAttribute('data-custom-bg', 'true');
+      } catch {
+        if (!active) return;
+        setCustomBgRenderUrl(src);
+        document.documentElement.style.setProperty('--custom-bg-image', `url("${src}")`);
+        document.documentElement.setAttribute('data-custom-bg', 'true');
       }
     };
+
     const clearBg = () => {
+      setCustomBgRenderUrl('');
       document.documentElement.style.removeProperty('--custom-bg-image');
       document.documentElement.style.removeProperty('--custom-glass-rgb');
       document.documentElement.removeAttribute('data-custom-bg');
     };
 
-    // v0.6.7.2 — state berisi marker 'idb://custom_bg': muat wallpaper dari
-    // IndexedDB sendiri (self-heal), JANGAN bersihkan. Dulu cabang else
-    // menghapus variabel CSS sehingga wallpaper hilang tiap kali state
-    // masih marker (mis. hydration IndexedDB belum selesai).
     if (customBg === 'idb://custom_bg') {
-      let alive = true;
+      // v0.6.7.2 — marker: muat wallpaper dari IndexedDB (self-heal)
       loadMediaAsset('custom_bg').then((saved) => {
-        if (!alive) return;
-        if (saved) {
-          applyBg(saved);
-        } else {
-          clearBg();
-        }
+        if (!active) return;
+        if (saved) applyFromUrl(saved);
+        else clearBg();
       });
-      return () => {
-        alive = false;
-      };
+    } else if (!customBg) {
+      clearBg();
+    } else {
+      applyFromUrl(customBg);
     }
 
-    if (customBg) {
-      applyBg(customBg);
-      return undefined;
-    }
-    clearBg();
-    return undefined;
-  }, [state.settings?.customBgDataUrl, state.settings?.customBgTintRgb]);
+    return () => {
+      active = false;
+      if (revokedUrl) URL.revokeObjectURL(revokedUrl);
+    };
+  }, [state.settings?.customBgDataUrl]);
 
   // v0.6.7.2 — self-heal avatar: marker 'idb://avatar' dimuat dari IndexedDB
   useEffect(() => {
@@ -2628,7 +2641,10 @@ export default function App() {
     };
 
     return (
-      <div className="bg-settings-screen">
+      <div
+        className="bg-settings-screen"
+        style={customBgRenderUrl ? { backgroundImage: `url("${customBgRenderUrl}")` } : undefined}
+      >
         <button
           type="button"
           className="settings-back-btn"
@@ -2665,6 +2681,7 @@ export default function App() {
           </div>
 
           <div className="settings-right">
+            <div className="settings-scroll-body">
             {settingsTab === 'umum' && (
               <>
                 <h3 className="settings-panel-title">{t(lang, 'general')}</h3>
@@ -2819,10 +2836,9 @@ export default function App() {
                     <div
                       className="settings-bg-thumb"
                       style={{
-                        backgroundImage:
-                          s.customBgDataUrl && s.customBgDataUrl !== 'idb://custom_bg'
-                            ? `url("${s.customBgDataUrl}")`
-                            : "url('/bg-app.jpg')",
+                        backgroundImage: customBgRenderUrl
+                          ? `url("${customBgRenderUrl}")`
+                          : "url('/bg-app.jpg')",
                       }}
                     />
                     <button
@@ -2955,6 +2971,7 @@ export default function App() {
               </>
             )}
 
+            </div>
             <div className="settings-footer">
               <span className="settings-lock-note">
                 <Lock size={14} />
@@ -3100,18 +3117,12 @@ export default function App() {
             <h2 className="whatsnew-title">{t(lang, 'whatsNewTitle')}</h2>
             <p className="whatsnew-sub">{t(lang, 'whatsNewSub')}</p>
             <ul className="whatsnew-list">
-              <li>
-                <span className="whatsnew-ico"><Sparkles size={14} /></span>
-                <span>Baca isi file PDF, DOCX, PPTX & XLSX langsung di chat + tempel gambar Ctrl+V / ⌘V, wallpaper 4K tajam dengan Liquid Glass adaptif, serta dropdown model & badge Pengaturan yang lebih rapi.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><Cpu size={14} /></span>
-                <span>Pembaruan Windows jauh lebih cepat dengan progress bar langsung, notifikasi otomatis muncul saat buka aplikasi, dan Penyedia AI kini mulus di-scroll hingga paling bawah.</span>
-              </li>
-              <li>
-                <span className="whatsnew-ico"><User size={14} /></span>
-                <span>Foto profil & wallpaper kini tersimpan aman di IndexedDB (tidak hilang saat update) + animasi tombol yang lebih responsif dan playful.</span>
-              </li>
+              {whatsNewItems.map((item, idx) => (
+                <li key={idx}>
+                  <span className="whatsnew-dot" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
             </ul>
             <button
               type="button"
@@ -3171,7 +3182,10 @@ export default function App() {
         : t(lang, 'baseCampTitle');
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={customBgRenderUrl ? { backgroundImage: `url("${customBgRenderUrl}")` } : undefined}
+    >
       {/* CLEANER SIDEBAR */}
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-brand-row">
@@ -4070,7 +4084,6 @@ export default function App() {
                     )}
                   </div>
                   <div>
-                    <div className="lp-eyebrow">{t(lang, 'learningCompass')}</div>
                     <h2 className="lp-title">{t(lang, 'learningProfile')}</h2>
                     <p className="lp-subtitle">{t(lang, 'profileSub')}</p>
                   </div>
