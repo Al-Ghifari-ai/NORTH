@@ -1406,7 +1406,10 @@ export default function App() {
     const convTopic = activeConv.topic || state.profile.topics[0] || '';
     const attTextBlocks = curAtts
       .filter((a) => a.textContent)
-      .map((a) => `[Lampiran ${a.kind}: ${a.name}]\n${a.textContent}`)
+      .map(
+        (a) =>
+          `[Lampiran ${a.kind}: ${a.name}]\nKonten lengkap file ini SUDAH diekstrak dan disertakan penuh di bawah ini. Baca, pahami, dan gunakan isinya untuk menjawab — JANGAN pernah mengatakan bahwa kamu tidak bisa mengakses atau membaca file ini.\n===== ISI FILE: ${a.name} =====\n${a.textContent}\n===== AKHIR ISI FILE =====`
+      )
       .join('\n\n');
     const displayContent = text || curAtts.map((a) => a.name).join(', ');
     const fullPromptContent = attTextBlocks
@@ -1722,6 +1725,45 @@ export default function App() {
     showToast(t(lang, 'deletedMsgToast'));
   }
 
+  // v0.6.7.3 — hapus pesan milik sendiri (beserta balasan AI yang menyertainya)
+  function handleDeleteUserMessage(msgId) {
+    if (!activeConv || isSending) return;
+    const msgs = activeConv.messages || [];
+    const idx = msgs.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const kept = msgs.filter((m, i) => i !== idx && !(i === idx + 1 && m.role === 'assistant'));
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === activeConv.id ? { ...c, messages: kept, updatedAt: Date.now() } : c
+      ),
+    }));
+    showToast(t(lang, 'deletedMsgToast'));
+  }
+
+  // v0.6.7.3 — kirim ulang pesan milik sendiri (buang balasan lama, minta jawaban baru)
+  async function handleRetryUserMessage(msgId) {
+    if (isSending || !activeConv) return;
+    const msgs = activeConv.messages || [];
+    const idx = msgs.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const target = msgs[idx];
+    const historyBefore = msgs.slice(0, idx);
+    const convId = activeConv.id;
+    const convTopic = activeConv.topic || state.profile.topics[0] || '';
+    const resentMsg = { ...target, id: `u-${Date.now()}` };
+    pendingFlyIdRef.current = resentMsg.id;
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === convId
+          ? { ...c, messages: [...historyBefore, resentMsg], updatedAt: Date.now() }
+          : c
+      ),
+    }));
+    await executeAiTurn(convId, convTopic, [...historyBefore, resentMsg], target.content);
+  }
+
   // Hydrate persistent high-res avatar & 4K custom background from IndexedDB on startup
   useEffect(() => {
     let alive = true;
@@ -1938,37 +1980,34 @@ export default function App() {
     e.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
+    reader.onerror = () => {
+      showToast?.('Gagal membaca gambar latar. Coba file lain.');
+    };
     reader.onload = () => {
       const rawDataUrl = String(reader.result || '');
       const img = new Image();
+      img.onerror = () => {
+        showToast?.('Gambar tidak bisa dimuat. Coba format lain (PNG/JPG/WebP).');
+      };
       img.onload = () => {
-        const tintRgb = extractAmbientRgb(img);
-        // Preserve native 4K sharpness (no blurry 1600px downscale!)
-        let finalUrl = rawDataUrl;
-        if (file.size > 15 * 1024 * 1024 || img.width > 3840) {
-          const maxW = 3840;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, w, h);
-          finalUrl = canvas.toDataURL('image/jpeg', 0.94);
+        try {
+          // v0.6.7.3 — resolusi ASLI dipertahankan apa adanya (4K/8K tetap
+          // 4K/8K, tanpa downscale atau re-encode). Gambar hanya dipakai
+          // untuk sampling warna Liquid Glass.
+          const tintRgb = extractAmbientRgb(img);
+          saveMediaAsset('custom_bg', rawDataUrl);
+          updateState((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              customBgDataUrl: rawDataUrl,
+              customBgTintRgb: tintRgb,
+            },
+          }));
+          showToast?.(t(lang, 'customBgActive'));
+        } catch (err) {
+          showToast?.('Gagal menerapkan latar belakang (gambar terlalu besar?).');
         }
-        saveMediaAsset('custom_bg', finalUrl);
-        updateState((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            customBgDataUrl: finalUrl,
-            customBgTintRgb: tintRgb,
-          },
-        }));
-        showToast?.(t(lang, 'customBgActive'));
       };
       img.src = rawDataUrl;
     };
@@ -3513,6 +3552,28 @@ export default function App() {
                           </div>
                         )}
                         <div>{msg.content}</div>
+                        <div className="user-action-bar" role="toolbar" aria-label="Aksi pesan saya">
+                          <button
+                            type="button"
+                            className="ai-icon-action"
+                            disabled={isSending}
+                            onClick={() => handleRetryUserMessage(msg.id)}
+                            title={t(lang, 'retryUserTitle')}
+                            aria-label={t(lang, 'retryUserTitle')}
+                          >
+                            <RotateCw size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action danger"
+                            disabled={isSending}
+                            onClick={() => handleDeleteUserMessage(msg.id)}
+                            title={t(lang, 'deleteUserTitle')}
+                            aria-label={t(lang, 'deleteUserTitle')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (

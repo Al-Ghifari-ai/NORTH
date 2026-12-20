@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.6.72';
+export const APP_VERSION = '0.6.73';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 
 function getTauriInvoke() {
