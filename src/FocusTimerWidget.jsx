@@ -14,7 +14,7 @@ const SOUNDS = [
   { id: 'brown', label: 'Fokus Hangat' },
 ];
 
-export default function FocusTimerWidget({ onLogMinutes, showToast }) {
+export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = false }) {
   const [open, setOpen] = useState(false);
   const [presetId, setPresetId] = useState('focus25');
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
@@ -160,12 +160,12 @@ export default function FocusTimerWidget({ onLogMinutes, showToast }) {
     <div ref={wrapRef} className="focus-timer-wrap">
       <button
         type="button"
-        className={`topbar-pill-btn focus-timer-trigger ${running ? 'is-running' : ''}`}
+        className={`sidebar-nav-item focus-sidebar-btn ${running ? 'active' : ''}`}
         onClick={() => setOpen((o) => !o)}
         title="Timer Fokus Belajar & Suara Latar"
       >
-        <Timer size={14} />
-        <span>{running ? `${mins}:${secs}` : 'Fokus'}</span>
+        <Timer size={17} />
+        {!collapsed && <span>{running ? `Fokus · ${mins}:${secs}` : 'Timer Fokus'}</span>}
       </button>
 
       {open && (

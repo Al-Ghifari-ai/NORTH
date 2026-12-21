@@ -1,13 +1,10 @@
-# NORTH v0.7.0
+# NORTH v0.7.1
 
-Rilis besar fitur belajar aktif, produktivitas desktop, dan penyempurnaan Liquid Glass:
+Penyempurnaan tampilan Liquid Glass, tata letak topbar, dan konsistensi visual:
 
-- **Flashcards 3D & Spaced Repetition (SM-2)**: Ubah jawaban AI jadi kartu flashcard 1-klik, lengkap dengan animasi balik kartu 3D dan penjadwalan ulang otomatis (Ulangi / Sulit / Baik / Mudah).
-- **Mode Ajari Balik (Feynman Mode)**: Toggle di topbar chat agar NORTH berperan sebagai murid yang kritis dan menilai penjelasanmu sendiri.
-- **Peta Konsep Interaktif**: Visualisasi cabang konsep SVG yang bisa di-zoom dan diklik untuk langsung menanyakan detail tiap topik ke NORTH.
-- **Quick Ask Spotlight (`Alt+Space` / `Ctrl+Shift+Space`)**: Bilah perintah kaca melayang untuk tanya cepat atau loncat ke Flashcards, Progres, dan Mode Feynman.
-- **Timer Fokus Belajar + Suara Latar Offline**: Pomodoro 25m/45m/5m dengan suara latar Web Audio API (Hujan Lembut, Angin Gunung, Fokus Hangat) yang otomatis mencatat menit belajar ke Progres.
-- **Ruang Belajar (Spaces)**: Kelompokkan percakapan berdasarkan mata pelajaran atau proyek langsung dari sidebar.
-- **Puncak Gunung Dinamis & Sinkron Penuh Dark Mode**: Ilustrasi gunung berubah sesuai waktu lokal (Pagi, Siang, Senja, Malam Berbintang) dengan tenda & bendera streak, tanpa sisa Light Mode di Dark Mode.
-- **Ekspor PDF Lembar Catatan Belajar Minimalis & Markdown (.md)**: Tata letak kertas bersih dan sistematis ala lembar catatan akademik (bebas AI-slop).
-- **Liquid Glass Adaptif Warna Bersih + Pengaturan Auto-Save + Update Instan**: Kaca menyesuaikan rona warna identik wallpaper secara bersih tanpa efek butek, tombol Simpan di Pengaturan dihapus karena semua perubahan tersimpan otomatis, dan notifikasi pembaruan langsung muncul begitu aplikasi dibuka.
+- **Topbar kembali bersih & lega**: Timer Fokus dipindah rapi ke sidebar, Mode Ajari Balik (Feynman) dipindah sebagai ikon ringkas di bilah ketik chat, dan tombol ikon Command (`⌘`) dihapus.
+- **Ilustrasi gunung asli dikembalikan**: Halaman Progres kembali memakai ilustrasi gunung sculpting asli NORTH (`/mountain-clean.png`) tanpa perubahan bentuk.
+- **Liquid Glass netral bening (bebas sisa warna biru)**: Menghapus tint biru paksa pada kaca, tombol topbar, dan sidebar sehingga setiap panel memantulkan warna asli wallpaper secara natural.
+- **Tanpa kotak dobel di Penyedia AI**: Panel dalam *Penyedia AI & Penggunaan* dibuat menyatu rata dengan kaca Pengaturan memakai pemisah garis tipis.
+- **Shortcut Spotlight aman untuk Windows**: `Alt+Space` dihapus agar tidak pernah muncul tiba-tiba; Quick Ask kini hanya terbuka lewat `Ctrl+Shift+K` (`⌘+Shift+K` di macOS).
+- **Halaman Pengaturan → Tampilan lebih rapi**: Menampilkan banner pratinjau wallpaper 16:9 yang bersih bersama tombol aksi Liquid Glass yang serasi.

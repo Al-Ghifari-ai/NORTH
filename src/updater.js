@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.7.1';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 const GITHUB_LATEST_JSON = 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json';
 
