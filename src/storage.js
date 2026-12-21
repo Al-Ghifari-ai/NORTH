@@ -61,7 +61,7 @@ export const DEFAULT_STATE = {
     quizStyle: 'Pilihan ganda + penjelasan singkat',
   },
   settings: {
-    language: 'id',
+    language: 'en',
     theme: 'Terang',
     background: 'Langit & Awan',
     resumeLastChat: true,
@@ -210,6 +210,8 @@ export async function loadMediaAsset(key) {
   }
 }
 
+let persistQueue = Promise.resolve();
+
 export function saveState(state) {
   try {
     // Offload large data URLs to IndexedDB so localStorage NEVER hits 5MB quota and loses avatar/4K wallpaper!
@@ -238,19 +240,31 @@ export function saveState(state) {
           }
         : state.settings,
     };
+    const mediaWrites = [];
     if (
       typeof state.account?.avatarDataUrl === 'string' &&
       state.account.avatarDataUrl.startsWith('data:')
     ) {
-      saveMediaAsset('avatar', state.account.avatarDataUrl);
+      mediaWrites.push(saveMediaAsset('avatar', state.account.avatarDataUrl));
     }
     if (
       typeof state.settings?.customBgDataUrl === 'string' &&
       state.settings.customBgDataUrl.startsWith('data:')
     ) {
-      saveMediaAsset('custom_bg', state.settings.customBgDataUrl);
+      mediaWrites.push(saveMediaAsset('custom_bg', state.settings.customBgDataUrl));
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+    // v0.6.7.2 — marker 'idb://' hanya ditulis setelah asset tersimpan di IndexedDB
+    // (kebalikannya -> wallpaper/foto hilang setelah restart).
+    persistQueue = persistQueue
+      .catch(() => {})
+      .then(() => Promise.all(mediaWrites).catch(() => {}))
+      .then(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+        } catch {
+          // ignore quota errors
+        }
+      });
   } catch {
     // ignore quota errors
   }

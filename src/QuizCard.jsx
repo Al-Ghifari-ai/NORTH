@@ -1,8 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Check, X, ArrowRight, Lock, Sparkles } from 'lucide-react';
 import { t } from './i18n.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
+
+// v0.6.6.1 — confetti burst kecil saat skor kuis >= 80%
+const CONFETTI_BURST = [
+  { x: -180, y: -40, r: -160, d: 0, c: '#f59e0b' },
+  { x: -120, y: -140, r: 90, d: 20, c: '#3b82f6' },
+  { x: -60, y: -190, r: 140, d: 40, c: '#10b981' },
+  { x: 0, y: -210, r: -70, d: 10, c: '#ec4899' },
+  { x: 60, y: -190, r: 200, d: 35, c: '#8b5cf6' },
+  { x: 120, y: -140, r: -110, d: 15, c: '#f59e0b' },
+  { x: 180, y: -40, r: 170, d: 25, c: '#3b82f6' },
+  { x: -200, y: 20, r: 60, d: 60, c: '#10b981' },
+  { x: 200, y: 20, r: -40, d: 55, c: '#ec4899' },
+  { x: -150, y: 90, r: 120, d: 80, c: '#8b5cf6' },
+  { x: 150, y: 90, r: -150, d: 70, c: '#f59e0b' },
+  { x: -90, y: 120, r: -30, d: 95, c: '#3b82f6' },
+  { x: 90, y: 120, r: 30, d: 90, c: '#10b981' },
+  { x: -30, y: 140, r: 260, d: 110, c: '#ec4899' },
+  { x: 30, y: 145, r: -240, d: 100, c: '#8b5cf6' },
+  { x: -230, y: -90, r: 40, d: 45, c: '#f59e0b' },
+  { x: 230, y: -90, r: -50, d: 50, c: '#3b82f6' },
+  { x: 0, y: -260, r: 180, d: 5, c: '#10b981' },
+];
 
 export default function QuizCard({ quiz, lang = 'id', savedResult = null, onComplete }) {
   const questions = quiz?.questions || [];
@@ -11,6 +33,34 @@ export default function QuizCard({ quiz, lang = 'id', savedResult = null, onComp
   const [answers, setAnswers] = useState(savedResult?.answers || []);
   const [score, setScore] = useState(savedResult?.score || 0);
   const [finished, setFinished] = useState(Boolean(savedResult?.finished));
+  const [shownScore, setShownScore] = useState(() =>
+    savedResult?.finished ? savedResult?.score ?? 0 : 0
+  );
+
+  // v0.6.6.1 — skor hasil kuis naik (count-up) + spring feel
+  useEffect(() => {
+    if (!finished) {
+      setShownScore(0);
+      return undefined;
+    }
+    const target = typeof savedResult?.score === 'number' ? savedResult.score : score;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      setShownScore(target);
+      return undefined;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const duration = 760;
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShownScore(target * eased);
+      if (p < 1) raf = requestAnimationFrame(tick);
+      else setShownScore(target);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [finished, savedResult?.score, score]);
 
   if (!questions.length) return null;
 
@@ -65,6 +115,23 @@ export default function QuizCard({ quiz, lang = 'id', savedResult = null, onComp
 
     return (
       <div className="quiz-card quiz-result-card anim-panel-playful">
+        {pct >= 80 && (
+          <div className="quiz-confetti-layer" aria-hidden="true">
+            {CONFETTI_BURST.map((c, i) => (
+              <span
+                key={i}
+                className="quiz-confetti-piece"
+                style={{
+                  '--cx': `${c.x}px`,
+                  '--cy': `${c.y}px`,
+                  '--cr': `${c.r}deg`,
+                  '--cd': `${c.d}ms`,
+                  background: c.c,
+                }}
+              />
+            ))}
+          </div>
+        )}
         <div className="quiz-progress-row">
           <div className="quiz-segments">
             {questions.map((q, i) => {
@@ -89,7 +156,7 @@ export default function QuizCard({ quiz, lang = 'id', savedResult = null, onComp
             <span>{praise}</span>
           </span>
           <h2 className="quiz-question quiz-score-heading">
-            {finalScore} {t(lang, 'ofText')} {questions.length} ({pct}%)
+            {Math.round(shownScore)} {t(lang, 'ofText')} {questions.length} ({Math.round((shownScore / Math.max(1, questions.length)) * 100)}%)
           </h2>
           <p className="quiz-summary-text">
             {pct >= 70 ? t(lang, 'quizStrengthGood') : t(lang, 'quizStrengthReview')}
