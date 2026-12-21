@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
 import {
   Plus,
   User,
@@ -43,6 +42,11 @@ import {
   FolderOpen,
   ThumbsUp,
   ThumbsDown,
+  Layers,
+  Network,
+  GraduationCap,
+  FileDown,
+  Command,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO, saveMediaAsset, loadMediaAsset } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
@@ -62,63 +66,12 @@ import QuizCard from './QuizCard.jsx';
 import ProvidersHub from './ProvidersHub.jsx';
 import { APP_VERSION, checkForUpdate, downloadAndInstallUpdate, fetchVersionReleaseNotes } from './updater.js';
 import { extractDocumentContent } from './docParser.js';
+import FocusTimerWidget from './FocusTimerWidget.jsx';
+import FlashcardsView from './FlashcardsModal.jsx';
+import MindMapModal, { buildMindMapFromMarkdown } from './MindMapModal.jsx';
+import { exportStudySheetPdf, exportStudySheetMarkdown } from './studySheetExport.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
-
-// v0.6.7.4 — pemilih topik liquid glass (pengganti <select> native yang kaku)
-function TopicGlassSelect({ value, options, onChange }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (!wrapRef.current?.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        className={`topic-select ${open ? 'is-open' : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span>{value || options[0] || '-'}</span>
-        <ChevronDown
-          size={14}
-          style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
-        />
-      </button>
-      {open && (
-        <div className="topic-glass-menu anim-ai-rise">
-          {options.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className={`topic-glass-opt ${opt === value ? 'active' : ''}`}
-              onClick={() => {
-                onChange({ target: { value: opt } });
-                setOpen(false);
-              }}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 const PROVIDER_ROWS = [
   ['openai', 'claude', 'gemini'],
@@ -390,18 +343,19 @@ export default function App() {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
   const [whatsNewItems, setWhatsNewItems] = useState([
-    'Tampilan Liquid Glass bening ala macOS — bebas efek butek saat ganti latar belakang 4K.',
-    'Sidebar lebih menyatu dengan latar belakang (gaya Gemini) dan halaman Profil Belajar didesain ulang lebih bersih.',
-    'Perbaikan pembacaan kuota Antigravity (sisa 100% kini tampil hijau 0% terpakai, bukan penuh merah) dan footer Pengaturan tidak lagi menutupi konten.',
-    'Popup pembaruan muncul lebih cepat saat buka aplikasi serta menampilkan catatan rilis dinamis tiap versi.',
+    'Flashcards 3D & Spaced Repetition (SM-2) otomatis dari jawaban AI, Mode Ajari Balik (Feynman), dan Peta Konsep Interaktif.',
+    'Quick Ask Spotlight (Alt+Space / Ctrl+Shift+Space), Timer Fokus Belajar + suara latar offline, dan Ruang Belajar (Spaces) per topik.',
+    'Puncak Gunung Dinamis mengikuti waktu lokal & sinkron penuh Dark Mode, plus Ekspor PDF Lembar Catatan Belajar minimalis.',
+    'Liquid Glass kini menyesuaikan warna identik latar belakang secara bersih (bebas butek), Pengaturan simpan otomatis tanpa tombol Simpan, dan notifikasi pembaruan langsung muncul saat buka aplikasi.',
   ]);
   const [customBgRenderUrl, setCustomBgRenderUrl] = useState('');
+  const [mindMapData, setMindMapData] = useState(null);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightQuery, setSpotlightQuery] = useState('');
+  const spotlightInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
-  const composerDockRef = useRef(null);
-  const pendingFlyIdRef = useRef(null);
-  const lastComposerRectRef = useRef(null);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -427,27 +381,6 @@ export default function App() {
     return () => mq?.removeEventListener?.('change', applyTheme);
   }, [state.settings.theme]);
 
-  // v0.6.6.1 — FLIP: bubble user "terbang" dari composer ke posisinya di chat
-  useEffect(() => {
-    const flyId = pendingFlyIdRef.current;
-    if (!flyId) return;
-    pendingFlyIdRef.current = null;
-    const row = document.querySelector(`[data-msg-id="${flyId}"]`);
-    const bubble = row?.querySelector('.user-bubble');
-    const from = lastComposerRectRef.current;
-    if (!row || !bubble || !from) return;
-    const b = bubble.getBoundingClientRect();
-    const dx = from.left + from.width / 2 - (b.left + b.width / 2);
-    const dy = from.top + from.height / 2 - (b.top + b.height / 2);
-    if (Math.abs(dx) > 1200 || Math.abs(dy) > 1200) return;
-    bubble.style.setProperty('--fly-dx', `${dx}px`);
-    bubble.style.setProperty('--fly-dy', `${dy}px`);
-    row.classList.remove('anim-user-slide');
-    row.classList.add('anim-user-fly');
-    const clear = () => row.classList.remove('anim-user-fly');
-    bubble.addEventListener('animationend', clear, { once: true });
-  }, [state.conversations]);
-
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
@@ -456,12 +389,19 @@ export default function App() {
   // Convert custom 4K dataUrl into a lightweight blob: URL so WebView2/WKWebView never drops large CSS variables
   useEffect(() => {
     const customBg = state.settings?.customBgDataUrl;
-    let active = true;
-    let revokedUrl = '';
+    if (!customBg || customBg === 'idb://custom_bg') {
+      setCustomBgRenderUrl('');
+      document.documentElement.style.removeProperty('--custom-bg-image');
+      document.documentElement.style.removeProperty('--custom-bg-hue');
+      document.documentElement.removeAttribute('data-custom-bg');
+      return;
+    }
 
-    const applyFromUrl = async (src) => {
+    let revokedUrl = '';
+    let active = true;
+    (async () => {
       try {
-        const res = await fetch(src);
+        const res = await fetch(customBg);
         const blob = await res.blob();
         const objUrl = URL.createObjectURL(blob);
         if (!active) {
@@ -472,33 +412,29 @@ export default function App() {
         setCustomBgRenderUrl(objUrl);
         document.documentElement.style.setProperty('--custom-bg-image', `url("${objUrl}")`);
         document.documentElement.setAttribute('data-custom-bg', 'true');
+        if (state.settings?.customBgHue) {
+          document.documentElement.style.setProperty('--custom-bg-hue', String(state.settings.customBgHue));
+        } else {
+          const probe = new Image();
+          probe.onload = () => {
+            const h = extractCleanWallpaperHue(probe);
+            if (h && active) {
+              document.documentElement.style.setProperty('--custom-bg-hue', h);
+              updateState((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, customBgHue: h },
+              }));
+            }
+          };
+          probe.src = objUrl;
+        }
       } catch {
         if (!active) return;
-        setCustomBgRenderUrl(src);
-        document.documentElement.style.setProperty('--custom-bg-image', `url("${src}")`);
+        setCustomBgRenderUrl(customBg);
+        document.documentElement.style.setProperty('--custom-bg-image', `url("${customBg}")`);
         document.documentElement.setAttribute('data-custom-bg', 'true');
       }
-    };
-
-    const clearBg = () => {
-      setCustomBgRenderUrl('');
-      document.documentElement.style.removeProperty('--custom-bg-image');
-      document.documentElement.style.removeProperty('--custom-glass-rgb');
-      document.documentElement.removeAttribute('data-custom-bg');
-    };
-
-    if (customBg === 'idb://custom_bg') {
-      // v0.6.7.2 — marker: muat wallpaper dari IndexedDB (self-heal)
-      loadMediaAsset('custom_bg').then((saved) => {
-        if (!active) return;
-        if (saved) applyFromUrl(saved);
-        else clearBg();
-      });
-    } else if (!customBg) {
-      clearBg();
-    } else {
-      applyFromUrl(customBg);
-    }
+    })();
 
     return () => {
       active = false;
@@ -506,21 +442,19 @@ export default function App() {
     };
   }, [state.settings?.customBgDataUrl]);
 
-  // v0.6.7.2 — self-heal avatar: marker 'idb://avatar' dimuat dari IndexedDB
+  // Dynamically load live release notes for What's New modal so every update displays fresh notes
   useEffect(() => {
-    if (state.account?.avatarDataUrl !== 'idb://avatar') return undefined;
+    if (whatsNewDismissed || state.lastSeenVersion === APP_VERSION) return;
     let alive = true;
-    loadMediaAsset('avatar').then((saved) => {
-      if (!alive || !saved) return;
-      updateState((prev) => ({
-        ...prev,
-        account: { ...prev.account, avatarDataUrl: saved },
-      }));
+    fetchVersionReleaseNotes(APP_VERSION).then((bullets) => {
+      if (alive && Array.isArray(bullets) && bullets.length > 0) {
+        setWhatsNewItems(bullets);
+      }
     });
     return () => {
       alive = false;
     };
-  }, [state.account?.avatarDataUrl]);
+  }, [whatsNewDismissed, state.lastSeenVersion]);
 
   // Global Working Keyboard Shortcuts (Windows Ctrl + macOS ⌘)
   useEffect(() => {
@@ -607,11 +541,157 @@ export default function App() {
     state.conversations.find((c) => c.id === state.activeConversationId) ||
     state.conversations[0];
 
-  const filteredConvs = searchQuery.trim()
-    ? state.conversations.filter((c) =>
-        c.title.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : state.conversations;
+  const spacesList = Array.isArray(state.spaces) ? state.spaces : [];
+  const activeSpaceId = state.activeSpaceId || 'all';
+  const flashcardsList = Array.isArray(state.flashcards) ? state.flashcards : [];
+  const dueFlashcardsCount = flashcardsList.filter((c) => !c.nextReviewAt || c.nextReviewAt <= Date.now()).length;
+  const isDarkTheme =
+    state.settings?.theme === 'dark' ||
+    (state.settings?.theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
+  const filteredConvs = state.conversations.filter((c) => {
+    const matchSpace =
+      activeSpaceId === 'all' ||
+      (c.spaceId || '').toLowerCase() === activeSpaceId.toLowerCase() ||
+      (c.topic || '').toLowerCase() === activeSpaceId.toLowerCase();
+    const matchSearch =
+      !searchQuery.trim() ||
+      c.title.toLowerCase().includes(searchQuery.trim().toLowerCase());
+    return matchSpace && matchSearch;
+  });
+
+  // Global Quick Ask Spotlight shortcut (Alt+Space or Ctrl/Cmd+Shift+Space)
+  useEffect(() => {
+    const onSpotlightKey = (e) => {
+      if ((e.altKey && e.code === 'Space') || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Space')) {
+        e.preventDefault();
+        setSpotlightOpen((prev) => {
+          const next = !prev;
+          if (next) setTimeout(() => spotlightInputRef.current?.focus(), 40);
+          return next;
+        });
+      } else if (e.key === 'Escape' && spotlightOpen) {
+        setSpotlightOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onSpotlightKey);
+    return () => window.removeEventListener('keydown', onSpotlightKey);
+  }, [spotlightOpen]);
+
+  function handleLogFocusMinutes(mins) {
+    const today = todayISO();
+    updateState((prev) => {
+      const days = (prev.progress.activeDays || []).includes(today)
+        ? prev.progress.activeDays
+        : [...(prev.progress.activeDays || []).slice(-29), today];
+      return {
+        ...prev,
+        progress: {
+          ...prev.progress,
+          studyMinutes: (prev.progress.studyMinutes || 0) + mins,
+          activeDays: days,
+        },
+      };
+    });
+  }
+
+  function handleCreateFlashcardsFromMsg(msg) {
+    const raw = String(msg?.content || '');
+    const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+    const topic = activeConv?.topic || state.profile?.topics?.[0] || 'Umum';
+    const generated = [];
+    for (const line of lines) {
+      const m = line.match(/^(?:[-*•]|\d+\.)\s+\*\*([^*]{3,80})\*\*[:\s—–-]+(.{8,240})/);
+      if (m && generated.length < 6) {
+        generated.push({
+          id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          topic,
+          front: `Apa yang dimaksud dengan ${m[1].trim()}?`,
+          back: m[2].replace(/\*\*/g, '').trim(),
+          intervalDays: 1,
+          ease: 2.5,
+          nextReviewAt: Date.now(),
+        });
+      }
+    }
+    if (generated.length === 0) {
+      const summary = raw.replace(/[#*`]/g, '').trim().slice(0, 260);
+      generated.push({
+        id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        topic,
+        front: `Ringkas konsep utama dari "${activeConv?.title || topic}"`,
+        back: summary || 'Tinjau kembali catatan utama pada percakapan ini.',
+        intervalDays: 1,
+        ease: 2.5,
+        nextReviewAt: Date.now(),
+      });
+    }
+    updateState((prev) => ({
+      ...prev,
+      flashcards: [...generated, ...(prev.flashcards || [])],
+    }));
+    showToast?.(`${generated.length} Flashcard ditambahkan ke dek ulasan!`);
+  }
+
+  function handleReviewFlashcard(cardId, quality) {
+    updateState((prev) => ({
+      ...prev,
+      flashcards: (prev.flashcards || []).map((c) => {
+        if (c.id !== cardId) return c;
+        const prevInt = c.intervalDays || 1;
+        const prevEase = c.ease || 2.5;
+        let nextInt = 1;
+        if (quality <= 1) nextInt = 0;
+        else if (quality === 3) nextInt = Math.max(1, Math.round(prevInt * 1.2));
+        else if (quality === 4) nextInt = Math.max(2, Math.round(prevInt * 2.2));
+        else nextInt = Math.max(4, Math.round(prevInt * 3.2));
+        const nextEase = Math.max(1.3, prevEase + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02)));
+        return {
+          ...c,
+          intervalDays: Math.max(1, nextInt),
+          ease: nextEase,
+          nextReviewAt: nextInt === 0 ? Date.now() + 10 * 60 * 1000 : Date.now() + nextInt * 86400 * 1000,
+        };
+      }),
+    }));
+  }
+
+  function handleAddManualFlashcard({ front, back, topic }) {
+    const card = {
+      id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      topic: topic || 'Umum',
+      front,
+      back,
+      intervalDays: 1,
+      ease: 2.5,
+      nextReviewAt: Date.now(),
+    };
+    updateState((prev) => ({ ...prev, flashcards: [card, ...(prev.flashcards || [])] }));
+    showToast?.('Flashcard tersimpan');
+  }
+
+  function handleDeleteFlashcard(cardId) {
+    updateState((prev) => ({
+      ...prev,
+      flashcards: (prev.flashcards || []).filter((c) => c.id !== cardId),
+    }));
+  }
+
+  function handleCreateSpace() {
+    const name = window.prompt('Nama Ruang Belajar baru (misal: Psikologi, Coding, Bahasa Inggris):');
+    if (!name || !name.trim()) return;
+    const clean = name.trim().slice(0, 28);
+    updateState((prev) => {
+      const existing = Array.isArray(prev.spaces) ? prev.spaces : [];
+      if (existing.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+        return { ...prev, activeSpaceId: clean };
+      }
+      return { ...prev, spaces: [...existing, clean], activeSpaceId: clean };
+    });
+    showToast?.(`Ruang "${clean}" aktif`);
+  }
 
   const selectedTopicObj =
     state.progress.topics.find((tItem) => tItem.name === selectedTopicName) ||
@@ -1131,7 +1211,7 @@ export default function App() {
 
   // Allow Ctrl+V / Cmd+V image paste anywhere in Chat view
   useEffect(() => {
-    if (state.screen !== 'app' || state.activeTab !== 'chat') return;
+    if (screen !== 'app' || activeTab !== 'chat') return;
     const onWinPaste = (e) => {
       if (e.defaultPrevented) return;
       const target = e.target;
@@ -1146,7 +1226,7 @@ export default function App() {
     };
     window.addEventListener('paste', onWinPaste);
     return () => window.removeEventListener('paste', onWinPaste);
-  }, [state.screen, state.activeTab]);
+  }, [screen, activeTab]);
 
   async function handleAttachFiles(e, isFolder = false) {
     const files = Array.from(e.target.files || []);
@@ -1467,17 +1547,11 @@ export default function App() {
     setAttachments([]);
     setChatError('');
 
-    const dockEl = composerDockRef.current;
-    lastComposerRectRef.current = dockEl ? dockEl.getBoundingClientRect() : null;
-
     const convId = activeConv.id;
     const convTopic = activeConv.topic || state.profile.topics[0] || '';
     const attTextBlocks = curAtts
       .filter((a) => a.textContent)
-      .map(
-        (a) =>
-          `[Lampiran ${a.kind}: ${a.name}]\nKonten lengkap file ini SUDAH diekstrak dan disertakan penuh di bawah ini. Baca, pahami, dan gunakan isinya untuk menjawab — JANGAN pernah mengatakan bahwa kamu tidak bisa mengakses atau membaca file ini.\n===== ISI FILE: ${a.name} =====\n${a.textContent}\n===== AKHIR ISI FILE =====`
-      )
+      .map((a) => `[Lampiran ${a.kind}: ${a.name}]\n${a.textContent}`)
       .join('\n\n');
     const displayContent = text || curAtts.map((a) => a.name).join(', ');
     const fullPromptContent = attTextBlocks
@@ -1500,8 +1574,6 @@ export default function App() {
           ? `${text.slice(0, 42)}…`
           : text
         : activeConv.title;
-
-    pendingFlyIdRef.current = userMsg.id;
 
     updateState((prev) => ({
       ...prev,
@@ -1532,12 +1604,16 @@ export default function App() {
         modelOverride: activeModel,
         onModelResolved: (m, list) => applyResolvedModels(state.providerId, m, list),
         effort: state.reasoningEffort,
-        systemPrompt: buildTutorSystemPrompt(
+        systemPrompt: `${buildTutorSystemPrompt(
           state.profile,
           state.tutorMode,
           state.reasoningEffort,
           lang
-        ),
+        )}${
+          state.feynmanMode
+            ? '\n\n[MODE FEYNMAN / AJARI BALIK AKTIF]: Berperanlah sebagai murid yang antusias dan kritis. Minta pengguna menjelaskan konsep dengan bahasa mereka sendiri, ajukan 1-2 pertanyaan klarifikasi ringan bila ada bagian yang masih kabur, lalu berikan umpan balik singkat bagian mana yang sudah sangat jelas dan bagian mana yang perlu diperkuat.'
+            : ''
+        }`, 
         messages: apiMessages,
       });
       if (activeReqIdRef.current !== reqId) return;
@@ -1793,45 +1869,6 @@ export default function App() {
     showToast(t(lang, 'deletedMsgToast'));
   }
 
-  // v0.6.7.3 — hapus pesan milik sendiri (beserta balasan AI yang menyertainya)
-  function handleDeleteUserMessage(msgId) {
-    if (!activeConv || isSending) return;
-    const msgs = activeConv.messages || [];
-    const idx = msgs.findIndex((m) => m.id === msgId);
-    if (idx < 0) return;
-    const kept = msgs.filter((m, i) => i !== idx && !(i === idx + 1 && m.role === 'assistant'));
-    updateState((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === activeConv.id ? { ...c, messages: kept, updatedAt: Date.now() } : c
-      ),
-    }));
-    showToast(t(lang, 'deletedMsgToast'));
-  }
-
-  // v0.6.7.3 — kirim ulang pesan milik sendiri (buang balasan lama, minta jawaban baru)
-  async function handleRetryUserMessage(msgId) {
-    if (isSending || !activeConv) return;
-    const msgs = activeConv.messages || [];
-    const idx = msgs.findIndex((m) => m.id === msgId);
-    if (idx < 0) return;
-    const target = msgs[idx];
-    const historyBefore = msgs.slice(0, idx);
-    const convId = activeConv.id;
-    const convTopic = activeConv.topic || state.profile.topics[0] || '';
-    const resentMsg = { ...target, id: `u-${Date.now()}` };
-    pendingFlyIdRef.current = resentMsg.id;
-    updateState((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === convId
-          ? { ...c, messages: [...historyBefore, resentMsg], updatedAt: Date.now() }
-          : c
-      ),
-    }));
-    await executeAiTurn(convId, convTopic, [...historyBefore, resentMsg], target.content);
-  }
-
   // Hydrate persistent high-res avatar & 4K custom background from IndexedDB on startup
   useEffect(() => {
     let alive = true;
@@ -2020,24 +2057,50 @@ export default function App() {
   }
 
   
-  function extractAmbientRgb(img) {
+  // Extracts the dominant clean chromatic Hue (0-360) from a wallpaper so Liquid Glass
+  // adapts cleanly (e.g., Sakura -> crisp luminous pink glass, Sky -> clean blue glass) without turning muddy!
+  function extractCleanWallpaperHue(img) {
     try {
       const sample = document.createElement('canvas');
-      sample.width = 24;
-      sample.height = 24;
+      sample.width = 48;
+      sample.height = 48;
       const sctx = sample.getContext('2d');
-      sctx.drawImage(img, 0, 0, 24, 24);
-      const data = sctx.getImageData(0, 0, 24, 24).data;
-      let r = 0, g = 0, b = 0, count = 0;
+      sctx.drawImage(img, 0, 0, 48, 48);
+      const data = sctx.getImageData(0, 0, 48, 48).data;
+      // 36 hue buckets (10 degrees each), weighted by saturation^2 * vibrance
+      const buckets = new Float64Array(36);
+      const hueSums = new Float64Array(36);
       for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] < 128) continue;
-        r += data[i];
-        g += data[i + 1];
-        b += data[i + 2];
-        count += 1;
+        const r = data[i] / 255;
+        const g = data[i + 1] / 255;
+        const b = data[i + 2] / 255;
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const d = max - min;
+        const l = (max + min) / 2;
+        if (d < 0.08 || l < 0.14 || l > 0.94) continue;
+        const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        if (s < 0.18) continue;
+        let h = 0;
+        if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+        else if (max === g) h = ((b - r) / d + 2) * 60;
+        else h = ((r - g) / d + 4) * 60;
+        const weight = s * s * (1 - Math.abs(l - 0.58));
+        const idx = Math.floor(h / 10) % 36;
+        buckets[idx] += weight;
+        hueSums[idx] += h * weight;
       }
-      if (!count) return '';
-      return `${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)}`;
+      let bestIdx = -1;
+      let bestVal = 0;
+      for (let i = 0; i < 36; i += 1) {
+        if (buckets[i] > bestVal) {
+          bestVal = buckets[i];
+          bestIdx = i;
+        }
+      }
+      if (bestIdx === -1 || bestVal <= 0) return '';
+      return String(Math.round(hueSums[bestIdx] / bestVal) % 360);
     } catch {
       return '';
     }
@@ -2048,34 +2111,37 @@ export default function App() {
     e.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
     const reader = new FileReader();
-    reader.onerror = () => {
-      showToast?.('Gagal membaca gambar latar. Coba file lain.');
-    };
     reader.onload = () => {
       const rawDataUrl = String(reader.result || '');
       const img = new Image();
-      img.onerror = () => {
-        showToast?.('Gambar tidak bisa dimuat. Coba format lain (PNG/JPG/WebP).');
-      };
       img.onload = () => {
-        try {
-          // v0.6.7.3 — resolusi ASLI dipertahankan apa adanya (4K/8K tetap
-          // 4K/8K, tanpa downscale atau re-encode). Gambar hanya dipakai
-          // untuk sampling warna Liquid Glass.
-          const tintRgb = extractAmbientRgb(img);
-          saveMediaAsset('custom_bg', rawDataUrl);
-          updateState((prev) => ({
-            ...prev,
-            settings: {
-              ...prev.settings,
-              customBgDataUrl: rawDataUrl,
-              customBgTintRgb: tintRgb,
-            },
-          }));
-          showToast?.(t(lang, 'customBgActive'));
-        } catch (err) {
-          showToast?.('Gagal menerapkan latar belakang (gambar terlalu besar?).');
+        const wallpaperHue = extractCleanWallpaperHue(img);
+        // Preserve native 4K sharpness (no blurry 1600px downscale!)
+        let finalUrl = rawDataUrl;
+        if (file.size > 15 * 1024 * 1024 || img.width > 3840) {
+          const maxW = 3840;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          finalUrl = canvas.toDataURL('image/jpeg', 0.94);
         }
+        saveMediaAsset('custom_bg', finalUrl);
+        updateState((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            customBgDataUrl: finalUrl,
+            customBgHue: wallpaperHue,
+          },
+        }));
+        showToast?.(t(lang, 'customBgActive'));
       };
       img.src = rawDataUrl;
     };
@@ -2604,41 +2670,8 @@ export default function App() {
      ======================================================================== */
   if (state.screen === 'settings') {
     const s = state.settings;
-    const setSetting = (key, val, ev) => {
-      const apply = () =>
-        updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
-
-      // v0.6.6.1 — Theme orb reveal (View Transitions API, fallback = instant switch)
-      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (key === 'theme' && ev && !reduceMotion && typeof document.startViewTransition === 'function') {
-        const dark =
-          val === 'Gelap' ||
-          (val === 'Sistem' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-        const x = ev.clientX || window.innerWidth / 2;
-        const y = ev.clientY || 0;
-        const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-        const transition = document.startViewTransition(() => {
-          flushSync(apply);
-        });
-        transition.ready
-          .then(() => {
-            document.documentElement.animate(
-              {
-                clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
-              },
-              {
-                duration: 480,
-                easing: 'cubic-bezier(0.22, 0.85, 0.3, 1)',
-                pseudoElement: '::view-transition-new(root)',
-              }
-            );
-          })
-          .catch(() => {});
-        return;
-      }
-      apply();
-    };
+    const setSetting = (key, val) =>
+      updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
 
     return (
       <div
@@ -2731,7 +2764,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={(e) => setSetting('theme', opt.val, e)}
+                        onClick={() => setSetting('theme', opt.val)}
                       >
                         {opt.label}
                       </button>
@@ -2818,7 +2851,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={(e) => setSetting('theme', opt.val, e)}
+                        onClick={() => setSetting('theme', opt.val)}
                       >
                         {opt.label}
                       </button>
@@ -2857,7 +2890,7 @@ export default function App() {
                           saveMediaAsset('custom_bg', '').catch(() => {});
                           updateState((prev) => ({
                             ...prev,
-                            settings: { ...prev.settings, customBgDataUrl: '', customBgTintRgb: '' },
+                            settings: { ...prev.settings, customBgDataUrl: '', customBgHue: '' },
                           }));
                           showToast?.('Latar belakang dikembalikan ke default');
                         }}
@@ -2972,24 +3005,85 @@ export default function App() {
             )}
 
             </div>
-            <div className="settings-footer">
-              <span className="settings-lock-note">
-                <Lock size={14} />
-                <span>{t(lang, 'storedLocally')}</span>
-              </span>
+          </div>
+        </div>
+
+        {mindMapData && (
+        <MindMapModal
+          data={mindMapData}
+          onClose={() => setMindMapData(null)}
+          onAskNode={(nodeLabel) => {
+            setMindMapData(null);
+            updateState({ activeTab: 'chat' });
+            setComposerText(`Jelaskan lebih detail konsep "${nodeLabel}" beserta contoh nyatanya.`);
+            setTimeout(() => composerInputRef.current?.focus(), 60);
+          }}
+        />
+      )}
+
+      {spotlightOpen && (
+        <div className="spotlight-backdrop" onClick={() => setSpotlightOpen(false)}>
+          <div className="spotlight-modal" onClick={(e) => e.stopPropagation()}>
+            <form
+              className="spotlight-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = spotlightQuery.trim();
+                if (!q) return;
+                setSpotlightOpen(false);
+                setSpotlightQuery('');
+                updateState({ activeTab: 'chat' });
+                setComposerText(q);
+                setTimeout(() => composerInputRef.current?.focus(), 60);
+              }}
+            >
+              <Command size={16} className="spotlight-ico" />
+              <input
+                ref={spotlightInputRef}
+                type="text"
+                className="spotlight-input"
+                placeholder="Tanya NORTH cepat, atau pilih aksi di bawah…"
+                value={spotlightQuery}
+                onChange={(e) => setSpotlightQuery(e.target.value)}
+              />
+              <span className="spotlight-kbd">Esc</span>
+            </form>
+            <div className="spotlight-actions">
               <button
                 type="button"
-                className="btn-dark-solid"
-                style={{ borderRadius: 999, padding: '0 22px' }}
-                onClick={() => showToast(t(lang, 'saved'))}
+                className="spotlight-act-btn"
+                onClick={() => { setSpotlightOpen(false); updateState({ activeTab: 'flashcards' }); }}
               >
-                {t(lang, 'saveBtn')}
+                <Layers size={14} />
+                <span>Buka Flashcards ({dueFlashcardsCount} siap diulas)</span>
+              </button>
+              <button
+                type="button"
+                className="spotlight-act-btn"
+                onClick={() => { setSpotlightOpen(false); updateState({ activeTab: 'progress' }); }}
+              >
+                <TrendingUp size={14} />
+                <span>Lihat Progres Gunung</span>
+              </button>
+              <button
+                type="button"
+                className="spotlight-act-btn"
+                onClick={() => {
+                  const next = !state.feynmanMode;
+                  updateState({ feynmanMode: next, activeTab: 'chat' });
+                  setSpotlightOpen(false);
+                  showToast?.(next ? 'Mode Ajari Balik (Feynman) aktif!' : 'Mode Tutor normal aktif');
+                }}
+              >
+                <GraduationCap size={14} />
+                <span>{state.feynmanMode ? 'Matikan Mode Ajari Balik' : 'Aktifkan Mode Ajari Balik (Feynman)'}</span>
               </button>
             </div>
           </div>
         </div>
+      )}
 
-        {renderUpdateBanner()}
+      {renderUpdateBanner()}
       {quizSetupOpen && (
         <div
           className="whatsnew-backdrop"
@@ -3238,6 +3332,20 @@ export default function App() {
             <Bookmark size={17} />
             {!collapsed && <span>{t(lang, 'savedMaterials')}</span>}
           </button>
+          <button
+            type="button"
+            className={`sidebar-nav-item ${state.activeTab === 'flashcards' ? 'active' : ''}`}
+            title="Flashcards"
+            onClick={() => updateState({ activeTab: 'flashcards' })}
+          >
+            <Layers size={17} />
+            {!collapsed && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1 }}>
+                <span>Flashcards</span>
+                {dueFlashcardsCount > 0 && <span className="sidebar-due-pill">{dueFlashcardsCount}</span>}
+              </span>
+            )}
+          </button>
 
           {collapsed && (
             <button
@@ -3255,6 +3363,33 @@ export default function App() {
         {!collapsed && (
           <>
             <div className="sidebar-sep" />
+            <div className="sidebar-spaces-bar">
+              <button
+                type="button"
+                className={`space-chip ${activeSpaceId === 'all' ? 'active' : ''}`}
+                onClick={() => updateState({ activeSpaceId: 'all' })}
+              >
+                Semua
+              </button>
+              {[...new Set([...spacesList, ...(state.profile?.topics || [])])].slice(0, 5).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  className={`space-chip ${activeSpaceId === sp ? 'active' : ''}`}
+                  onClick={() => updateState({ activeSpaceId: sp })}
+                >
+                  {sp}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="space-chip space-chip-add"
+                onClick={handleCreateSpace}
+                title="Buat Ruang Belajar baru"
+              >
+                +
+              </button>
+            </div>
             <div className="sidebar-section-head">
               <span className="sidebar-section-label">{t(lang, 'conversations')}</span>
               <span className="sidebar-count-badge">{filteredConvs.length}</span>
@@ -3446,6 +3581,33 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            <FocusTimerWidget onLogMinutes={handleLogFocusMinutes} showToast={showToast} />
+            {state.activeTab === 'chat' && (
+              <button
+                type="button"
+                className={`topbar-pill-btn feynman-toggle-btn ${state.feynmanMode ? 'active' : ''}`}
+                onClick={() => {
+                  const next = !state.feynmanMode;
+                  updateState({ feynmanMode: next });
+                  showToast?.(next ? 'Mode Ajari Balik (Feynman) aktif!' : 'Mode Tutor normal aktif');
+                }}
+                title="Mode Feynman: jelaskan ulang konsep ke NORTH untuk menguji pemahamanmu"
+              >
+                <GraduationCap size={14} />
+                <span>{state.feynmanMode ? 'Feynman Aktif' : 'Ajari Balik'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="topbar-pill-btn"
+              onClick={() => {
+                setSpotlightOpen(true);
+                setTimeout(() => spotlightInputRef.current?.focus(), 40);
+              }}
+              title="Quick Ask Spotlight (Alt+Space)"
+            >
+              <Command size={13} />
+            </button>
             {/* Search Expand micro-interaction pill for filtering chats */}
             {state.activeTab === 'chat' && (
               <div
@@ -3595,8 +3757,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* TAB CONTENT STAGE — v0.6.6.1 liquid tab transition */}
-        <div className="tab-stage" key={state.activeTab}>
         {/* TAB: CHAT & QUIZ */}
         {state.activeTab === 'chat' && (
           <>
@@ -3604,7 +3764,7 @@ export default function App() {
               <div className="chat-stream">
                 {activeConv?.messages?.map((msg) =>
                   msg.role === 'user' ? (
-                    <div key={msg.id} data-msg-id={msg.id} className="msg-row-user anim-user-slide">
+                    <div key={msg.id} className="msg-row-user anim-user-slide">
                       <div className="user-bubble">
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="msg-att-row">
@@ -3621,28 +3781,6 @@ export default function App() {
                           </div>
                         )}
                         <div>{msg.content}</div>
-                        <div className="user-action-bar" role="toolbar" aria-label="Aksi pesan saya">
-                          <button
-                            type="button"
-                            className="ai-icon-action"
-                            disabled={isSending}
-                            onClick={() => handleRetryUserMessage(msg.id)}
-                            title={t(lang, 'retryUserTitle')}
-                            aria-label={t(lang, 'retryUserTitle')}
-                          >
-                            <RotateCw size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="ai-icon-action danger"
-                            disabled={isSending}
-                            onClick={() => handleDeleteUserMessage(msg.id)}
-                            title={t(lang, 'deleteUserTitle')}
-                            aria-label={t(lang, 'deleteUserTitle')}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
                       </div>
                     </div>
                   ) : (
@@ -3730,6 +3868,42 @@ export default function App() {
                             aria-label={t(lang, 'retryBtn')}
                           >
                             <RotateCw size={15} className="retry-spin-ico" />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action"
+                            onClick={() => handleCreateFlashcardsFromMsg(msg)}
+                            title="Jadikan Flashcard (Spaced Repetition)"
+                            aria-label="Jadikan Flashcard"
+                          >
+                            <Layers size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action"
+                            onClick={() =>
+                              setMindMapData(buildMindMapFromMarkdown(activeConv?.title || 'Peta Konsep', msg.content))
+                            }
+                            title="Lihat Peta Konsep Interaktif"
+                            aria-label="Peta Konsep"
+                          >
+                            <Network size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ai-icon-action"
+                            onClick={() =>
+                              exportStudySheetPdf({
+                                title: activeConv?.title || 'Catatan Belajar',
+                                topic: activeConv?.topic || state.profile?.topics?.[0] || 'Umum',
+                                content: msg.content,
+                                author: state.account?.displayName || '',
+                              })
+                            }
+                            title="Ekspor Lembar Catatan PDF"
+                            aria-label="Ekspor PDF"
+                          >
+                            <FileDown size={15} />
                           </button>
                           <button
                             type="button"
@@ -3863,7 +4037,7 @@ export default function App() {
             />
 
             {/* Search-Expand Floating Composer with Inline Attachments & Stop AI */}
-            <form className="composer-dock" ref={composerDockRef} onSubmit={handleSendMessage}>
+            <form className="composer-dock" onSubmit={handleSendMessage}>
               <div
                 className={`composer-box ${
                   composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
@@ -3985,16 +4159,22 @@ export default function App() {
                 </div>
 
                 {state.progress.topics.length > 0 && (
-                  <TopicGlassSelect
+                  <select
+                    className="topic-select"
                     value={selectedTopicObj?.name || ''}
-                    options={state.progress.topics.map((tItem) => tItem.name)}
                     onChange={(e) => setSelectedTopicName(e.target.value)}
-                  />
+                  >
+                    {state.progress.topics.map((tItem) => (
+                      <option key={tItem.name} value={tItem.name}>
+                        {tItem.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
 
               {selectedTopicObj ? (
-                <MountainProgress topic={selectedTopicObj} lang={lang} />
+                <MountainProgress topic={selectedTopicObj} lang={lang} isDark={isDarkTheme} streakDays={streakLast7} />
               ) : (
                 <div className="empty-state-box" style={{ margin: '12px 0 20px', textAlign: 'center', padding: '28px 20px' }}>
                   <p style={{ margin: '0 0 12px', color: 'var(--ink-2)', fontSize: 14 }}>
@@ -4422,6 +4602,17 @@ export default function App() {
           </div>
         )}
 
+        {/* TAB: FLASHCARDS */}
+        {state.activeTab === 'flashcards' && (
+          <FlashcardsView
+            cards={flashcardsList}
+            onReviewCard={handleReviewFlashcard}
+            onAddCard={handleAddManualFlashcard}
+            onDeleteCard={handleDeleteFlashcard}
+            activeTopic={activeConv?.topic || state.profile?.topics?.[0] || ''}
+          />
+        )}
+
         {/* TAB: SAVED MATERIALS */}
         {state.activeTab === 'saved' && (
           <div key="tab-saved" className="progress-scroll-area anim-panel-playful">
@@ -4448,10 +4639,51 @@ export default function App() {
                       }}
                     >
                       <strong>{item.title}</strong>
-                      <button
-                        type="button"
-                        className="ai-mini-btn"
-                        onClick={() =>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="ai-mini-btn"
+                          onClick={() =>
+                            setMindMapData(buildMindMapFromMarkdown(item.title, item.content))
+                          }
+                        >
+                          <Network size={13} />
+                          <span>Peta Konsep</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="ai-mini-btn"
+                          onClick={() =>
+                            exportStudySheetPdf({
+                              title: item.title,
+                              topic: item.topic || 'Umum',
+                              content: item.content,
+                              author: state.account?.displayName || '',
+                            })
+                          }
+                        >
+                          <FileDown size={13} />
+                          <span>PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="ai-mini-btn"
+                          onClick={() =>
+                            exportStudySheetMarkdown({
+                              title: item.title,
+                              topic: item.topic || 'Umum',
+                              content: item.content,
+                              author: state.account?.displayName || '',
+                            })
+                          }
+                        >
+                          <FileText size={13} />
+                          <span>.md</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="ai-mini-btn"
+                          onClick={() =>
                           updateState((prev) => ({
                             ...prev,
                             savedMaterials: prev.savedMaterials.filter((x) => x.id !== item.id),
@@ -4461,6 +4693,7 @@ export default function App() {
                         <Trash2 size={13} />
                         <span>{t(lang, 'deleteBtn')}</span>
                       </button>
+                      </div>
                     </div>
                     <MarkdownView content={item.content} />
                   </div>
@@ -4469,7 +4702,6 @@ export default function App() {
             </div>
           </div>
         )}
-        </div>
 
         {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}

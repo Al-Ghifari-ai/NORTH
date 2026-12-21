@@ -7014,177 +7014,311 @@ select.topic-select option {
   transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ===== v0.6.76 — CSS yang dibutuhkan JSX (dipertahankan dari 0.6.6.1–0.6.7.5) ===== */
 
-/* ==========================================================================
-   v0.6.6.1 — POLISH MOTION PACK
-   1) Liquid tab transition  2) Theme orb reveal  3) Send-bubble FLIP
-   4) Quiz result count-up + confetti  5) Press-down feedback
-   ========================================================================== */
+/* === v0.7.0: CLEAN CHROMATIC LIQUID GLASS, FULL DARK MODE PROGRES SYNC & NEW LEARNING TOOLS === */
 
-/* 1) Liquid tab transition — dipasang di <div class="tab-stage" key={activeTab}> */
-.tab-stage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  animation: tabStageLiquidIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+/* 1. Clean Chromatic Adaptive Liquid Glass (uses pure wallpaper Hue --custom-bg-hue, ZERO muddy/butek gray-brown!) */
+[data-custom-bg='true'] .sidebar,
+[data-custom-bg='true'] .settings-modal,
+[data-custom-bg='true'] .ai-card,
+[data-custom-bg='true'] .composer-box,
+[data-custom-bg='true'] .progress-card,
+[data-custom-bg='true'] .lp-sheet,
+[data-custom-bg='true'] .whatsnew-modal,
+[data-custom-bg='true'] .fc-shell,
+[data-custom-bg='true'] .mindmap-modal,
+[data-custom-bg='true'] .spotlight-modal {
+  background: hsla(var(--custom-bg-hue, 212), 72%, 95%, 0.50) !important;
+  border-color: hsla(var(--custom-bg-hue, 212), 68%, 88%, 0.78) !important;
+  backdrop-filter: blur(36px) saturate(185%) brightness(1.03) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(185%) brightness(1.03) !important;
 }
 
-@keyframes tabStageLiquidIn {
-  0% { opacity: 0; transform: translateY(10px) scale(0.992); filter: blur(6px); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+[data-theme='dark'][data-custom-bg='true'] .sidebar,
+[data-theme='dark'][data-custom-bg='true'] .settings-modal,
+[data-theme='dark'][data-custom-bg='true'] .ai-card,
+[data-theme='dark'][data-custom-bg='true'] .composer-box,
+[data-theme='dark'][data-custom-bg='true'] .progress-card,
+[data-theme='dark'][data-custom-bg='true'] .lp-sheet,
+[data-theme='dark'][data-custom-bg='true'] .whatsnew-modal,
+[data-theme='dark'][data-custom-bg='true'] .fc-shell,
+[data-theme='dark'][data-custom-bg='true'] .mindmap-modal,
+[data-theme='dark'][data-custom-bg='true'] .spotlight-modal {
+  background: hsla(var(--custom-bg-hue, 220), 42%, 14%, 0.42) !important;
+  border-color: hsla(var(--custom-bg-hue, 220), 58%, 74%, 0.22) !important;
+  backdrop-filter: blur(36px) saturate(185%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(185%) brightness(1.04) !important;
 }
 
-/* 2) Theme orb reveal — View Transitions API (clip-path dijalankan dari JS) */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+/* 2. Crisp Clean Dark Mode (remove muddy veil & sync 100% of Progres cards/labels) */
+[data-theme='dark'] .bg-setup-screen::before,
+[data-theme='dark'] .bg-settings-screen::before,
+[data-theme='dark'] .app-shell::before {
+  background: rgba(5, 9, 18, 0.30) !important;
 }
 
-/* 3) Send-bubble FLIP — bubble user terbang dari composer ke slotnya */
-@keyframes userBubbleFlyFromComposer {
-  0% { opacity: 0; transform: translate(var(--fly-dx, 0px), var(--fly-dy, 48px)) scale(0.8); filter: blur(3px); }
-  60% { opacity: 1; }
-  100% { opacity: 1; transform: translate(0, 0) scale(1); filter: blur(0); }
+[data-theme='dark'] .progress-card,
+[data-theme='dark'] .inner-panel-card {
+  background: rgba(12, 18, 30, 0.44) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f1f5f9 !important;
 }
 
-.anim-user-fly .user-bubble {
-  animation: userBubbleFlyFromComposer 460ms cubic-bezier(0.2, 0.85, 0.3, 1.06) both;
+[data-theme='dark'] .stat-card,
+[data-theme='dark'] .topic-pill-btn,
+[data-theme='dark'] .saved-card-item {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f1f5f9 !important;
 }
 
-/* 4) Quiz result confetti (tanpa library) */
-.quiz-result-card { position: relative; overflow: hidden; }
+[data-theme='dark'] .stat-value,
+[data-theme='dark'] .progress-title {
+  color: #f8fafc !important;
+}
 
-.quiz-confetti-layer {
+[data-theme='dark'] .stat-label,
+[data-theme='dark'] .progress-subtitle {
+  color: rgba(226, 232, 240, 0.74) !important;
+}
+
+/* Dynamic Mountain labels & atmosphere badge */
+.mountain-atmo-badge {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 2;
-}
-
-.quiz-confetti-piece {
-  position: absolute;
-  left: 50%;
-  top: 26%;
-  width: 7px;
-  height: 11px;
-  border-radius: 2px;
-  opacity: 0;
-  transform: translate(-50%, -50%);
-  animation: quizConfettiBurst 1150ms cubic-bezier(0.2, 0.8, 0.25, 1) var(--cd, 0ms) both;
-}
-
-@keyframes quizConfettiBurst {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
-  12% { opacity: 1; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--cx, 0px)), calc(-50% + var(--cy, 0px))) rotate(var(--cr, 0deg)); }
-}
-
-/* 5) Press-down feedback — pakai properti `scale` agar tidak menimpa `transform` */
-@media (prefers-reduced-motion: no-preference) {
-  button { transition: scale 140ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
-  button:not(:disabled):active { scale: 0.97; }
-}
-
-/* Accessibility — hormati preferensi reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  .tab-stage { animation: none; }
-  .anim-user-fly .user-bubble { animation: none; }
-  .quiz-confetti-layer { display: none; }
-}
-
-/* --- Aksi pesan milik sendiri (kirim ulang / hapus) --- */
-.user-action-bar {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  opacity: 0;
-  transition: opacity 0.18s ease;
-}
-
-.user-bubble:hover .user-action-bar,
-.user-bubble:focus-within .user-action-bar {
-  opacity: 1;
-}
-
-.user-action-bar .ai-icon-action {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.user-action-bar .ai-icon-action:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.user-action-bar .ai-icon-action:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* --- Pemilih topik liquid glass (trigger + menu custom) --- */
-.topic-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 16px;
+  top: 12px;
+  left: 14px;
+  z-index: 3;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(12px);
+  color: #0f172a;
 }
 
-.topic-select.is-open {
-  border-color: rgba(59, 130, 246, 0.5);
-  box-shadow: 0 12px 28px rgba(59, 130, 246, 0.2);
+.mountain-theme-night .mountain-atmo-badge,
+.mountain-theme-sunset .mountain-atmo-badge {
+  background: rgba(15, 23, 42, 0.45);
+  color: #f8fafc;
 }
 
-.topic-glass-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 240px;
-  z-index: 40;
-  padding: 6px;
-  border-radius: 18px;
-  background: var(--glass-card-strong);
-  backdrop-filter: blur(30px) saturate(1.45);
-  -webkit-backdrop-filter: blur(30px) saturate(1.45);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 22px 50px rgba(15, 38, 72, 0.22), var(--glass-highlight);
+.m-label-dark {
+  fill: #f8fafc !important;
+  stroke: rgba(7, 13, 31, 0.88) !important;
+  stroke-width: 4.5px !important;
+}
+
+@keyframes starTwinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+
+.mountain-star {
+  animation: starTwinkle 3.2s ease-in-out infinite;
+}
+
+/* 3. Study Spaces bar & Flashcards due pill in Sidebar */
+.sidebar-spaces-bar {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scrollbar-width: none;
 }
+.sidebar-spaces-bar::-webkit-scrollbar { display: none; }
 
-.topic-glass-opt {
-  text-align: left;
-  padding: 10px 13px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ink);
-  background: transparent;
-  border: none;
+.space-chip {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.34);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
 }
 
-.topic-glass-opt:hover {
-  background: var(--ice-active);
-  transform: translateX(2px);
+[data-theme='dark'] .space-chip {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(241, 245, 249, 0.82);
 }
 
-.topic-glass-opt.active {
-  background: linear-gradient(120deg, rgba(59, 130, 246, 0.2), rgba(99, 102, 241, 0.2));
+.space-chip.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: transparent;
+}
+
+[data-theme='dark'] .space-chip.active {
+  background: rgba(255, 255, 255, 0.90);
+  color: #0f172a;
+}
+
+.sidebar-due-pill {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 700;
+  background: #2563eb;
+  color: #ffffff;
 }
+
+/* 4. Focus Timer Widget & Feynman Toggle */
+.focus-timer-wrap { position: relative; }
+.focus-timer-trigger.is-running,
+.feynman-toggle-btn.active {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+[data-theme='dark'] .focus-timer-trigger.is-running,
+[data-theme='dark'] .feynman-toggle-btn.active {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+}
+
+.focus-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 280px;
+  padding: 16px;
+  border-radius: 20px;
+  z-index: 90;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(32px) saturate(185%);
+  -webkit-backdrop-filter: blur(32px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+
+[data-theme='dark'] .focus-popover {
+  background: rgba(14, 20, 34, 0.88);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+
+.focus-pop-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.focus-pop-title { font-size: 13px; font-weight: 700; }
+.focus-clock { font-family: var(--font-display); font-size: 36px; font-weight: 700; text-align: center; letter-spacing: 0.04em; margin: 6px 0 12px; }
+.focus-preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.focus-preset-btn, .focus-sound-chip {
+  padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.45); color: var(--ink); font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+[data-theme='dark'] .focus-preset-btn, [data-theme='dark'] .focus-sound-chip {
+  border-color: rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08); color: #e2e8f0;
+}
+.focus-preset-btn.active, .focus-sound-chip.active { background: #0f172a; color: #fff; border-color: transparent; }
+[data-theme='dark'] .focus-preset-btn.active, [data-theme='dark'] .focus-sound-chip.active { background: #f8fafc; color: #0f172a; }
+.focus-controls { display: flex; gap: 8px; margin-bottom: 14px; }
+.focus-main-btn { flex: 1; height: 36px; border-radius: 12px; border: none; background: #0f172a; color: #fff; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+[data-theme='dark'] .focus-main-btn { background: #f8fafc; color: #0f172a; }
+.focus-reset-btn { width: 36px; height: 36px; border-radius: 12px; border: 1px solid rgba(15,23,42,0.14); background: transparent; color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.focus-sound-block { border-top: 1px solid rgba(15, 23, 42, 0.08); padding-top: 10px; }
+[data-theme='dark'] .focus-sound-block { border-top-color: rgba(255, 255, 255, 0.10); }
+.focus-sound-label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-muted); margin-bottom: 8px; }
+.focus-sound-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.focus-vol-slider { width: 100%; margin-top: 10px; }
+
+/* 5. Flashcards 3D Flip View */
+.fc-view { flex: 1; overflow-y: auto; padding: 24px 28px 40px; }
+.fc-shell { max-width: 780px; margin: 0 auto; padding: 26px 30px; border-radius: 26px; background: var(--glass-card); backdrop-filter: blur(36px) saturate(185%); border: 1px solid var(--glass-border); }
+.fc-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+.fc-title { margin: 0; font-family: var(--font-display); font-size: 22px; }
+.fc-sub { margin: 4px 0 0; font-size: 13px; color: var(--ink-muted); }
+.fc-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: rgba(15,23,42,0.08); }
+[data-theme='dark'] .fc-seg { background: rgba(255,255,255,0.08); }
+.fc-seg-btn { padding: 6px 14px; border: none; border-radius: 9px; background: transparent; color: var(--ink-2); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.fc-seg-btn.active { background: #ffffff; color: #0f172a; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.fc-topic-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-muted); margin-bottom: 10px; }
+.fc-card-3d { perspective: 1200px; min-height: 230px; position: relative; cursor: pointer; margin-bottom: 18px; }
+.fc-card-face {
+  position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: 20px; padding: 28px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(255, 255, 255, 0.72);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme='dark'] .fc-card-face { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.16); color: #f8fafc; }
+.fc-card-front { transform: rotateY(0deg); }
+.fc-card-back { transform: rotateY(180deg); }
+.fc-card-3d.is-flipped .fc-card-front { transform: rotateY(-180deg); }
+.fc-card-3d.is-flipped .fc-card-back { transform: rotateY(0deg); }
+.fc-face-kicker { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); margin-bottom: 12px; font-weight: 700; }
+.fc-face-text { font-size: 17px; font-weight: 600; line-height: 1.55; max-width: 580px; }
+.fc-flip-hint { margin-top: 20px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-muted); }
+.fc-rating-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.fc-rate-btn { padding: 10px 8px; border-radius: 14px; border: 1px solid rgba(15,23,42,0.12); background: rgba(255,255,255,0.55); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+[data-theme='dark'] .fc-rate-btn { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.16); color: #f8fafc; }
+.fc-rate-btn span { font-size: 11px; color: var(--ink-muted); }
+.fc-empty { text-align: center; padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fc-add-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+.fc-input, .fc-textarea { width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.45); color: var(--ink); font-family: inherit; font-size: 13.5px; }
+[data-theme='dark'] .fc-input, [data-theme='dark'] .fc-textarea { background: rgba(255,255,255,0.07); color: #f8fafc; }
+.fc-submit-btn { align-self: flex-start; padding: 9px 18px; border-radius: 999px; border: none; background: #0f172a; color: #fff; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+[data-theme='dark'] .fc-submit-btn { background: #f8fafc; color: #0f172a; }
+.fc-list { display: flex; flex-direction: column; gap: 10px; }
+.fc-list-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,0.35); border: 1px solid var(--glass-border); }
+[data-theme='dark'] .fc-list-item { background: rgba(255,255,255,0.05); }
+.fc-list-topic { font-size: 11px; font-weight: 700; color: var(--ink-muted); margin-bottom: 3px; }
+.fc-list-q { font-size: 13.5px; font-weight: 600; }
+.fc-list-a { font-size: 12.5px; color: var(--ink-muted); margin-top: 3px; }
+
+/* 6. Interactive Mind Map Modal */
+.mindmap-backdrop, .spotlight-backdrop {
+  position: fixed; inset: 0; z-index: 120; background: rgba(8, 13, 24, 0.42);
+  backdrop-filter: blur(8px); display: grid; place-items: center; padding: 20px;
+}
+.mindmap-modal {
+  width: min(920px, 94vw); border-radius: 24px; padding: 20px 24px;
+  background: rgba(255, 255, 255, 0.84); backdrop-filter: blur(36px); border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow: 0 28px 72px rgba(15, 23, 42, 0.28);
+}
+[data-theme='dark'] .mindmap-modal { background: rgba(14, 20, 34, 0.84); border-color: rgba(255, 255, 255, 0.18); color: #f8fafc; }
+.mindmap-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.mindmap-title { margin: 0; font-size: 17px; font-weight: 700; }
+.mindmap-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-muted); }
+.mindmap-tools { display: flex; align-items: center; gap: 6px; }
+.mindmap-zoom-val { font-size: 12px; font-weight: 600; min-width: 40px; text-align: center; }
+.mindmap-canvas-wrap { width: 100%; height: min(500px, 64vh); overflow: auto; border-radius: 16px; background: rgba(15, 23, 42, 0.04); border: 1px solid var(--glass-border); }
+[data-theme='dark'] .mindmap-canvas-wrap { background: rgba(255, 255, 255, 0.03); }
+.mindmap-svg { width: 100%; height: 100%; transition: transform 0.2s ease; }
+.mm-edge { stroke: rgba(37, 99, 235, 0.45); }
+.mm-sub-edge { stroke: rgba(100, 116, 139, 0.42); }
+.mm-node { cursor: pointer; }
+.mm-root-node rect { fill: #0f172a; }
+.mm-root-node text { fill: #ffffff; }
+[data-theme='dark'] .mm-root-node rect { fill: #f8fafc; }
+[data-theme='dark'] .mm-root-node text { fill: #0f172a; }
+.mm-branch-node rect { fill: rgba(255, 255, 255, 0.92); stroke: rgba(37, 99, 235, 0.35); stroke-width: 1.5; }
+.mm-branch-node text { fill: #0f172a; }
+[data-theme='dark'] .mm-branch-node rect { fill: rgba(30, 41, 59, 0.92); stroke: rgba(147, 197, 253, 0.38); }
+[data-theme='dark'] .mm-branch-node text { fill: #f8fafc; }
+.mm-child-node rect { fill: rgba(255, 255, 255, 0.78); stroke: rgba(15, 23, 42, 0.16); }
+.mm-child-node text { fill: #334155; }
+[data-theme='dark'] .mm-child-node rect { fill: rgba(15, 23, 42, 0.82); stroke: rgba(255, 255, 255, 0.18); }
+[data-theme='dark'] .mm-child-node text { fill: #cbd5e1; }
+.mindmap-foot { margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-muted); }
+
+/* 7. Quick Ask Spotlight */
+.spotlight-modal {
+  width: min(560px, 92vw); border-radius: 22px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(40px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.86); box-shadow: 0 28px 70px rgba(15, 23, 42, 0.28);
+}
+[data-theme='dark'] .spotlight-modal { background: rgba(14, 20, 34, 0.86); border-color: rgba(255, 255, 255, 0.18); color: #f8fafc; }
+.spotlight-form { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); }
+[data-theme='dark'] .spotlight-form { border-bottom-color: rgba(255, 255, 255, 0.10); }
+.spotlight-input { flex: 1; border: none; background: transparent; outline: none; font-size: 15px; color: var(--ink); }
+[data-theme='dark'] .spotlight-input { color: #f8fafc; }
+.spotlight-kbd { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--glass-border); color: var(--ink-muted); }
+.spotlight-actions { display: flex; flex-direction: column; padding: 8px; gap: 4px; }
+.spotlight-act-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; border-radius: 12px; background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 500; cursor: pointer; text-align: left; }
+[data-theme='dark'] .spotlight-act-btn { color: #e2e8f0; }
+.spotlight-act-btn:hover { background: rgba(15, 23, 42, 0.06); }
+[data-theme='dark'] .spotlight-act-btn:hover { background: rgba(255, 255, 255, 0.08); }

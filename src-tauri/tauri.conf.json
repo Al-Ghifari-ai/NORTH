@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "NORTH",
-  "version": "0.6.76",
+  "version": "0.7.0",
   "identifier": "com.ridge.learning",
   "build": {
     "frontendDist": "../dist",
@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
     }
   },
   "bundle": {
@@ -49,7 +49,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1QURCOTNGNkFBMzU0N0UKUldSK1ZLTnFQN210bFVaaE1PNlREcE03bGRDVWRoMWt5TmlucFpNc2pXSjZ6Y1U5N1FUOXpXYU8K",
+      "pubkey": "",
       "endpoints": [
         "https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json"
       ],

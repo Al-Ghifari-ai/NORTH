@@ -9,7 +9,7 @@
 *Structured 14-day study roadmaps, interactive quizzes, dynamic mountain progress tracking, and multi-provider BYOK AI tutoring — wrapped in a crisp Liquid Glass desktop experience.*
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/version-0.6.76-0ea5e9?style=for-the-badge" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.7.0-0ea5e9?style=for-the-badge" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon-1e293b?style=for-the-badge" />
   <img alt="Stack" src="https://img.shields.io/badge/Tauri%202%20%2B%20React%2018%20%2B%20Rust-0f172a?style=for-the-badge" />
   <img alt="Languages" src="https://img.shields.io/badge/languages-11%20Built--in-10b981?style=for-the-badge" />
@@ -31,12 +31,12 @@
 | **🌍 11 Languages & Liquid Glass UI** | Seamless switching across Indonesian, English, Japanese, Korean, Chinese, Spanish, French, German, Italian, Arabic, and Portuguese — with Light & Midnight Dark Liquid Glass themes. |
 | **⚡ Seamless Auto-Updates** | Signed in-app updates via `tauri-plugin-updater` keep your app up to date without losing local chats, progress, or saved notes. |
 
-## 📦 Downloads (`v0.6.76`)
+## 📦 Downloads (`v0.7.0`)
 
 | Platform | Installer | Requirements |
 | --- | --- | --- |
-| **Windows (x64)** | [`NORTH-0.6.76-windows-x64.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | Windows 10 / 11 (64-bit) |
-| **macOS (Apple Silicon)** | [`NORTH-0.6.76-macos-apple-silicon.dmg`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | macOS 13+ (M1 / M2 / M3 / M4) |
+| **Windows (x64)** | [`NORTH-0.7.0-windows-x64.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | Windows 10 / 11 (64-bit) |
+| **macOS (Apple Silicon)** | [`NORTH-0.7.0-macos-apple-silicon.dmg`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | macOS 13+ (M1 / M2 / M3 / M4) |
 
 ## 🛠️ Local Development
 
@@ -58,5 +58,5 @@ NORTH has **no central backend**. Your API keys, CLI sessions, learning profile,
 ---
 
 <div align="center">
-  <b>NORTH v0.6.76</b> · Built with Tauri 2, Rust, React 18, and Vite 5.
+  <b>NORTH v0.7.0</b> · Built with Tauri 2, Rust, React 18, and Vite 5.
 </div>

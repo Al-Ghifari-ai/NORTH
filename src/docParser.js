@@ -10,8 +10,8 @@ try {
   // Worker URL setup fallback handled during getDocument
 }
 
-const MAX_TEXT_CHARS = 40000;
-const MAX_PDF_PAGES = 70;
+const MAX_TEXT_CHARS = 28000;
+const MAX_PDF_PAGES = 45;
 
 function decodeXmlEntities(str) {
   return String(str || '')
