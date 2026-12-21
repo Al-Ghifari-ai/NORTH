@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.6.76';
+export const APP_VERSION = '0.7.0';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 const GITHUB_LATEST_JSON = 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json';
 
@@ -58,59 +58,83 @@ export async function fetchVersionReleaseNotes(version = APP_VERSION) {
       .filter((l) => /^[-*•]\s+/.test(l))
       .map((l) => l.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '').trim())
       .filter(Boolean)
-      .slice(0, 5);
+      .slice(0, 6);
     return bullets.length ? bullets : null;
   } catch {
     return null;
   }
 }
 
+async function fetchLatestJsonFast() {
+  const res = await withTimeout(
+    fetch(`${GITHUB_LATEST_JSON}?t=${Date.now()}`, { cache: 'no-store' }),
+    4500
+  );
+  if (!res.ok) return null;
+  const meta = await res.json();
+  const latestVersion = String(meta?.version || '').replace(/^v/i, '');
+  if (!latestVersion) return null;
+  return {
+    hasUpdate: isNewerVersion(latestVersion, APP_VERSION),
+    currentVersion: APP_VERSION,
+    latestVersion,
+    releaseUrl: 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest',
+    notes: String(meta?.notes || '').split('\n').slice(0, 4).join('\n'),
+    seamless: true,
+  };
+}
+
+/**
+ * Parallel fast update check: runs tauri-plugin-updater, Rust check_app_update,
+ * and direct latest.json concurrently so the update popup appears immediately on launch.
+ */
 export async function checkForUpdate() {
   const invoke = getTauriInvoke();
   if (invoke) {
-    // 1. Try seamless in-app updater with a fast 5s timeout so popup never stalls
-    try {
-      const { check } = await import('@tauri-apps/plugin-updater');
-      const update = await withTimeout(check(), 5000);
-      if (update?.available) {
-        return {
-          hasUpdate: true,
-          currentVersion: APP_VERSION,
-          latestVersion: String(update.version || '').replace(/^v/i, ''),
-          releaseUrl: 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest',
-          notes: String(update.body || '').split('\n').slice(0, 4).join('\n'),
-          seamless: true,
-          _tauriUpdate: update,
-        };
-      }
-    } catch {
-      // Fall back cleanly below
-    }
-
-    try {
-      const rustRes = await withTimeout(invoke('check_app_update', { currentVersion: APP_VERSION }), 5000);
-      if (rustRes?.hasUpdate) return rustRes;
-    } catch {
-      // Fall through to direct latest.json check
-    }
-
-    // 2. Fast cache-busted latest.json check so update banner pops up immediately on launch
-    try {
-      const res = await withTimeout(fetch(`${GITHUB_LATEST_JSON}?t=${Date.now()}`, { cache: 'no-store' }), 4000);
-      if (res.ok) {
-        const meta = await res.json();
-        const latestVersion = String(meta?.version || '').replace(/^v/i, '');
-        if (latestVersion && isNewerVersion(latestVersion, APP_VERSION)) {
+    const tauriCheckPromise = (async () => {
+      try {
+        const { check } = await import('@tauri-apps/plugin-updater');
+        const update = await withTimeout(check(), 5500);
+        if (update?.available) {
           return {
             hasUpdate: true,
             currentVersion: APP_VERSION,
-            latestVersion,
+            latestVersion: String(update.version || '').replace(/^v/i, ''),
             releaseUrl: 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest',
-            notes: String(meta?.notes || '').split('\n').slice(0, 4).join('\n'),
-            seamless: false,
+            notes: String(update.body || '').split('\n').slice(0, 4).join('\n'),
+            seamless: true,
+            _tauriUpdate: update,
           };
         }
+      } catch {
+        // ignore
       }
+      return null;
+    })();
+
+    const fastJsonPromise = fetchLatestJsonFast().catch(() => null);
+
+    // Return whichever finds an update first; prefer _tauriUpdate if both resolve quickly
+    const [tauriRes, jsonRes] = await Promise.all([
+      Promise.race([tauriCheckPromise, new Promise((r) => setTimeout(() => r(null), 2200))]),
+      fastJsonPromise,
+    ]);
+
+    if (tauriRes?.hasUpdate) return tauriRes;
+    if (jsonRes?.hasUpdate) {
+      // Attach live tauri updater handle asynchronously if it finishes right after
+      tauriCheckPromise.then((late) => {
+        if (late?._tauriUpdate) jsonRes._tauriUpdate = late._tauriUpdate;
+      });
+      return jsonRes;
+    }
+
+    const lateTauri = await tauriCheckPromise;
+    if (lateTauri?.hasUpdate) return lateTauri;
+
+    try {
+      const rustRes = await withTimeout(invoke('check_app_update', { currentVersion: APP_VERSION }), 4500);
+      if (rustRes?.hasUpdate) return rustRes;
     } catch {
       // ignore
     }
@@ -118,27 +142,16 @@ export async function checkForUpdate() {
     return { hasUpdate: false, currentVersion: APP_VERSION, latestVersion: APP_VERSION };
   }
 
-  // Fallback for browser dev mode
-  let data = null;
+  // Browser dev fallback
+  const fast = await fetchLatestJsonFast().catch(() => null);
+  if (fast) return fast;
+
   const res = await fetch(`${GITHUB_RELEASES_API}?t=${Date.now()}`, {
     headers: { Accept: 'application/vnd.github+json' },
     cache: 'no-store',
   });
-  if (res.ok) {
-    data = await res.json();
-  } else {
-    const listRes = await fetch('https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases?per_page=10', {
-      headers: { Accept: 'application/vnd.github+json' },
-      cache: 'no-store',
-    });
-    if (listRes.ok) {
-      const list = await listRes.json();
-      data = Array.isArray(list) ? list.find((r) => !r.draft) : null;
-    }
-    if (!data) {
-      throw new Error(`Tidak dapat memeriksa rilis GitHub (HTTP ${res.status})`);
-    }
-  }
+  if (!res.ok) throw new Error(`Tidak dapat memeriksa rilis GitHub (HTTP ${res.status})`);
+  const data = await res.json();
   const latestVersion = String(data.tag_name || '').replace(/^v/i, '');
   const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
   const ext = isMac ? '.dmg' : '.exe';
@@ -165,7 +178,6 @@ export async function downloadAndInstallUpdate(updateInfo, onProgress) {
     return { seamlessInstalled: true };
   }
 
-  // Try obtaining a live Tauri update handle right before falling back to browser
   const invoke = getTauriInvoke();
   if (invoke) {
     try {

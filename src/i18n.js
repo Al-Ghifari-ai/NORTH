@@ -2823,8 +2823,6 @@ const V0632_KEYS = {
     ratedUpToast: 'Terima kasih atas penilaiannya!',
     ratedDownToast: 'Dicatat — akan kami perbaiki.',
     deletedMsgToast: 'Jawaban dihapus.',
-    retryUserTitle: 'Kirim ulang pesan ini',
-    deleteUserTitle: 'Hapus pesan ini (beserta balasannya)',
   },
   en: {
     rateUpTitle: 'Good response',
@@ -2833,8 +2831,6 @@ const V0632_KEYS = {
     ratedUpToast: 'Thanks for the feedback!',
     ratedDownToast: 'Noted — feedback recorded.',
     deletedMsgToast: 'Response deleted.',
-    retryUserTitle: 'Resend this message',
-    deleteUserTitle: 'Delete this message (and its reply)',
   },
   ja: {
     rateUpTitle: '良い回答',
