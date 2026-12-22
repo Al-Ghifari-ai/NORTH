@@ -10,29 +10,8 @@ try {
   // Worker URL setup fallback handled during getDocument
 }
 
-const MAX_TEXT_CHARS = 32000;
-const MAX_PDF_PAGES = 50;
-
-function getTauriInvoke() {
-  if (typeof window === 'undefined') return null;
-  if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
-    return window.__TAURI_INTERNALS__.invoke;
-  }
-  if (window.__TAURI__?.core?.invoke) {
-    return window.__TAURI__.core.invoke;
-  }
-  return null;
-}
-
-function uint8ToBase64(bytes) {
-  const chunkSize = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const sub = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, sub);
-  }
-  return btoa(binary);
-}
+const MAX_TEXT_CHARS = 28000;
+const MAX_PDF_PAGES = 45;
 
 function decodeXmlEntities(str) {
   return String(str || '')
@@ -57,29 +36,6 @@ async function extractPdfDocument(file) {
   const buf = await file.arrayBuffer();
   const data = new Uint8Array(buf);
 
-  // Layer 1: Native pure-Rust PDF text extraction via Tauri (zero WebView2 worker/CSP failures)
-  const invoke = getTauriInvoke();
-  if (invoke && data.byteLength <= 28 * 1024 * 1024) {
-    try {
-      const b64 = uint8ToBase64(data);
-      const rustText = await invoke('extract_pdf_bytes', { dataBase64: b64 });
-      const cleaned = cleanWhitespace(rustText);
-      if (cleaned.replace(/\s+/g, '').length >= 40) {
-        const truncated = cleaned.length > MAX_TEXT_CHARS;
-        return {
-          textContent: truncated
-            ? `${cleaned.slice(0, MAX_TEXT_CHARS)}\n\n[Catatan sistem: Dokumen PDF cukup panjang; ${MAX_TEXT_CHARS.toLocaleString()} karakter pertama diekstrak secara native agar cepat dianalisis.]`
-            : cleaned,
-          pageCount: 0,
-          renderedImages: [],
-        };
-      }
-    } catch {
-      // Fall through to Layer 2 (pdfjs-dist)
-    }
-  }
-
-  // Layer 2: pdfjs-dist extraction + scanned PDF page rendering
   let pdf;
   try {
     pdf = await pdfjsLib.getDocument({ data, useSystemFonts: true }).promise;
@@ -121,9 +77,9 @@ async function extractPdfDocument(file) {
   const combined = sections.join('\n\n').slice(0, MAX_TEXT_CHARS);
   const renderedImages = [];
 
-  // If PDF is scanned (almost no selectable text), render first 3 pages as images for multimodal AI
+  // If PDF appears to be scanned (almost no selectable text), render first 2 pages as images for multimodal AI
   if (combined.replace(/\s+/g, '').length < 60 && totalPages > 0 && typeof document !== 'undefined') {
-    const renderCount = Math.min(3, totalPages);
+    const renderCount = Math.min(2, totalPages);
     for (let p = 1; p <= renderCount; p += 1) {
       try {
         const page = await pdf.getPage(p);

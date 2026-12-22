@@ -19,6 +19,17 @@ const md = new MarkdownIt({
   },
 });
 
+// v0.6.7.5 — link dari jawaban AI dibuka di browser sistem (target _blank),
+// bukan menavigasi window aplikasi itu sendiri.
+const defaultLinkOpen =
+  md.renderer.rules.link_open ||
+  ((tokens, idx, opts, env, self) => self.renderToken(tokens, idx, opts));
+md.renderer.rules.link_open = (tokens, idx, opts, env, self) => {
+  tokens[idx].attrSet('target', '_blank');
+  tokens[idx].attrSet('rel', 'noreferrer noopener');
+  return defaultLinkOpen(tokens, idx, opts, env, self);
+};
+
 function renderMathSafe(text) {
   // Replace display math $$...$$
   let out = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Plus,
   User,
@@ -82,6 +83,41 @@ import {
 } from './agentEngine.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
+
+// v0.6.7.4 — pemilih topik liquid glass (pengganti <select> native yang kaku)
+function TopicGlassSelect({ value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} style={{ position: 'relative' }}>
+      <button type="button" className={`topic-select ${open ? 'is-open' : ''}`} onClick={() => setOpen((prev) => !prev)}>
+        <span>{value || options[0] || '-'}</span>
+        <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+      </button>
+      {open && (
+        <div className="topic-glass-menu anim-ai-rise">
+          {options.map((opt) => (
+            <button key={opt} type="button" className={`topic-glass-opt ${opt === value ? 'active' : ''}`}
+              onClick={() => { onChange({ target: { value: opt } }); setOpen(false); }}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const PROVIDER_ROWS = [
   ['openai', 'claude', 'gemini'],
@@ -369,6 +405,9 @@ export default function App() {
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
+  const composerDockRef = useRef(null);
+  const pendingFlyIdRef = useRef(null);
+  const lastComposerRectRef = useRef(null);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -393,6 +432,27 @@ export default function App() {
     mq?.addEventListener?.('change', applyTheme);
     return () => mq?.removeEventListener?.('change', applyTheme);
   }, [state.settings.theme]);
+
+  // v0.6.6.1 — FLIP: bubble user "terbang" dari composer ke posisinya di chat
+  useEffect(() => {
+    const flyId = pendingFlyIdRef.current;
+    if (!flyId) return;
+    pendingFlyIdRef.current = null;
+    const row = document.querySelector(`[data-msg-id="${flyId}"]`);
+    const bubble = row?.querySelector('.user-bubble');
+    const from = lastComposerRectRef.current;
+    if (!row || !bubble || !from) return;
+    const b = bubble.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (b.left + b.width / 2);
+    const dy = from.top + from.height / 2 - (b.top + b.height / 2);
+    if (Math.abs(dx) > 1200 || Math.abs(dy) > 1200) return;
+    bubble.style.setProperty('--fly-dx', `${dx}px`);
+    bubble.style.setProperty('--fly-dy', `${dy}px`);
+    row.classList.remove('anim-user-slide');
+    row.classList.add('anim-user-fly');
+    const clear = () => row.classList.remove('anim-user-fly');
+    bubble.addEventListener('animationend', clear, { once: true });
+  }, [state.conversations]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -1271,7 +1331,7 @@ export default function App() {
 
   // Allow Ctrl+V / Cmd+V image paste anywhere in Chat view
   useEffect(() => {
-    if (screen !== 'app' || activeTab !== 'chat') return;
+    if (state.screen !== 'app' || state.activeTab !== 'chat') return;
     const onWinPaste = (e) => {
       if (e.defaultPrevented) return;
       const target = e.target;
@@ -1286,7 +1346,7 @@ export default function App() {
     };
     window.addEventListener('paste', onWinPaste);
     return () => window.removeEventListener('paste', onWinPaste);
-  }, [screen, activeTab]);
+  }, [state.screen, state.activeTab]);
 
   async function handleAttachFiles(e, isFolder = false) {
     const files = Array.from(e.target.files || []);
@@ -1651,6 +1711,9 @@ export default function App() {
     setAttachments([]);
     setChatError('');
 
+    const dockEl = composerDockRef.current;
+    lastComposerRectRef.current = dockEl ? dockEl.getBoundingClientRect() : null;
+
     const convId = activeConv.id;
     const convTopic = activeConv.topic || state.profile.topics[0] || '';
     const attTextBlocks = curAtts
@@ -1678,6 +1741,8 @@ export default function App() {
           ? `${text.slice(0, 42)}…`
           : text
         : activeConv.title;
+
+    pendingFlyIdRef.current = userMsg.id;
 
     updateState((prev) => ({
       ...prev,
@@ -1993,6 +2058,45 @@ export default function App() {
       ),
     }));
     showToast(t(lang, 'deletedMsgToast'));
+  }
+
+  // v0.6.7.3 — hapus pesan milik sendiri (beserta balasan AI yang menyertainya)
+  function handleDeleteUserMessage(msgId) {
+    if (!activeConv || isSending) return;
+    const msgs = activeConv.messages || [];
+    const idx = msgs.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const kept = msgs.filter((m, i) => i !== idx && !(i === idx + 1 && m.role === 'assistant'));
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === activeConv.id ? { ...c, messages: kept, updatedAt: Date.now() } : c
+      ),
+    }));
+    showToast(t(lang, 'deletedMsgToast'));
+  }
+
+  // v0.6.7.3 — kirim ulang pesan milik sendiri (buang balasan lama, minta jawaban baru)
+  async function handleRetryUserMessage(msgId) {
+    if (isSending || !activeConv) return;
+    const msgs = activeConv.messages || [];
+    const idx = msgs.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const target = msgs[idx];
+    const historyBefore = msgs.slice(0, idx);
+    const convId = activeConv.id;
+    const convTopic = activeConv.topic || state.profile.topics[0] || '';
+    const resentMsg = { ...target, id: `u-${Date.now()}` };
+    pendingFlyIdRef.current = resentMsg.id;
+    updateState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === convId
+          ? { ...c, messages: [...historyBefore, resentMsg], updatedAt: Date.now() }
+          : c
+      ),
+    }));
+    await executeAiTurn(convId, convTopic, [...historyBefore, resentMsg], target.content);
   }
 
   // Hydrate persistent high-res avatar & 4K custom background from IndexedDB on startup
@@ -2796,8 +2900,41 @@ export default function App() {
      ======================================================================== */
   if (state.screen === 'settings') {
     const s = state.settings;
-    const setSetting = (key, val) =>
-      updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
+    const setSetting = (key, val, ev) => {
+      const apply = () =>
+        updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
+
+      // v0.6.6.1 — Theme orb reveal (View Transitions API, fallback = instant switch)
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (key === 'theme' && ev && !reduceMotion && typeof document.startViewTransition === 'function') {
+        const dark =
+          val === 'Gelap' ||
+          (val === 'Sistem' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        const x = ev.clientX || window.innerWidth / 2;
+        const y = ev.clientY || 0;
+        const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+        const transition = document.startViewTransition(() => {
+          flushSync(apply);
+        });
+        transition.ready
+          .then(() => {
+            document.documentElement.animate(
+              {
+                clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
+              },
+              {
+                duration: 480,
+                easing: 'cubic-bezier(0.22, 0.85, 0.3, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {});
+        return;
+      }
+      apply();
+    };
 
     return (
       <div
@@ -2890,7 +3027,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={() => setSetting('theme', opt.val)}
+                        onClick={(e) => setSetting('theme', opt.val, e)}
                       >
                         {opt.label}
                       </button>
@@ -3839,6 +3976,8 @@ export default function App() {
           </div>
         </header>
 
+        {/* TAB CONTENT STAGE — v0.6.6.1 liquid tab transition */}
+        <div className="tab-stage" key={state.activeTab}>
         {/* TAB: CHAT & QUIZ */}
         {state.activeTab === 'chat' && (
           <>
@@ -3846,7 +3985,7 @@ export default function App() {
               <div className="chat-stream">
                 {activeConv?.messages?.map((msg) =>
                   msg.role === 'user' ? (
-                    <div key={msg.id} className="msg-row-user anim-user-slide">
+                    <div key={msg.id} data-msg-id={msg.id} className="msg-row-user anim-user-slide">
                       <div className="user-bubble">
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="msg-att-row">
@@ -3863,6 +4002,18 @@ export default function App() {
                           </div>
                         )}
                         <div className="user-bubble-text">{String(msg.content || '').trim()}</div>
+                        <div className="user-action-bar" role="toolbar" aria-label="Aksi pesan saya">
+                          <button type="button" className="ai-icon-action" disabled={isSending}
+                            onClick={() => handleRetryUserMessage(msg.id)}
+                            title={t(lang, 'retryUserTitle')} aria-label={t(lang, 'retryUserTitle')}>
+                            <RotateCw size={13} />
+                          </button>
+                          <button type="button" className="ai-icon-action danger" disabled={isSending}
+                            onClick={() => handleDeleteUserMessage(msg.id)}
+                            title={t(lang, 'deleteUserTitle')} aria-label={t(lang, 'deleteUserTitle')}>
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : (
@@ -4152,7 +4303,7 @@ export default function App() {
             />
 
             {/* Search-Expand Floating Composer with Inline Attachments & Stop AI */}
-            <form className="composer-dock" onSubmit={handleSendMessage}>
+            <form className="composer-dock" ref={composerDockRef} onSubmit={handleSendMessage}>
               <div
                 className={`composer-box ${
                   composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
@@ -4310,17 +4461,11 @@ export default function App() {
                 </div>
 
                 {state.progress.topics.length > 0 && (
-                  <select
-                    className="topic-select"
+                  <TopicGlassSelect
                     value={selectedTopicObj?.name || ''}
+                    options={state.progress.topics.map((tItem) => tItem.name)}
                     onChange={(e) => setSelectedTopicName(e.target.value)}
-                  >
-                    {state.progress.topics.map((tItem) => (
-                      <option key={tItem.name} value={tItem.name}>
-                        {tItem.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
 
@@ -4841,6 +4986,8 @@ export default function App() {
           callAI={quickCallAIForSkill}
           showToast={showToast}
         />
+        </div>
+
         {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}
       </main>
