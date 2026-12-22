@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.7.1';
+export const APP_VERSION = '0.7.5';
 const GITHUB_RELEASES_API = 'https://api.github.com/repos/Al-Ghifari-ai/NORTH/releases/latest';
 const GITHUB_LATEST_JSON = 'https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json';
 
@@ -65,10 +65,10 @@ export async function fetchVersionReleaseNotes(version = APP_VERSION) {
   }
 }
 
-async function fetchLatestJsonFast() {
+async function fetchLatestJsonFastBrowser() {
   const res = await withTimeout(
     fetch(`${GITHUB_LATEST_JSON}?t=${Date.now()}`, { cache: 'no-store' }),
-    4500
+    4000
   );
   if (!res.ok) return null;
   const meta = await res.json();
@@ -85,12 +85,26 @@ async function fetchLatestJsonFast() {
 }
 
 /**
- * Parallel fast update check: runs tauri-plugin-updater, Rust check_app_update,
- * and direct latest.json concurrently so the update popup appears immediately on launch.
+ * Instant CORS-free update check on launch:
+ * Races native Rust `check_latest_json_fast` (~300ms, bypasses WebView2 CORS)
+ * with `tauri-plugin-updater` `check()` so the update popup appears immediately on app open.
  */
 export async function checkForUpdate() {
   const invoke = getTauriInvoke();
   if (invoke) {
+    const rustFastPromise = (async () => {
+      try {
+        const res = await withTimeout(
+          invoke('check_latest_json_fast', { currentVersion: APP_VERSION }),
+          4500
+        );
+        if (res?.latestVersion) return res;
+      } catch {
+        // ignore
+      }
+      return null;
+    })();
+
     const tauriCheckPromise = (async () => {
       try {
         const { check } = await import('@tauri-apps/plugin-updater');
@@ -112,29 +126,29 @@ export async function checkForUpdate() {
       return null;
     })();
 
-    const fastJsonPromise = fetchLatestJsonFast().catch(() => null);
-
-    // Return whichever finds an update first; prefer _tauriUpdate if both resolve quickly
-    const [tauriRes, jsonRes] = await Promise.all([
-      Promise.race([tauriCheckPromise, new Promise((r) => setTimeout(() => r(null), 2200))]),
-      fastJsonPromise,
+    // Fast path: wait up to 1.4s for tauri-plugin-updater, otherwise immediately use Rust fast check
+    const [fastRes, quickTauri] = await Promise.all([
+      rustFastPromise,
+      Promise.race([tauriCheckPromise, new Promise((r) => setTimeout(() => r(null), 1400))]),
     ]);
 
-    if (tauriRes?.hasUpdate) return tauriRes;
-    if (jsonRes?.hasUpdate) {
-      // Attach live tauri updater handle asynchronously if it finishes right after
+    if (quickTauri?.hasUpdate) return quickTauri;
+    if (fastRes?.hasUpdate) {
       tauriCheckPromise.then((late) => {
-        if (late?._tauriUpdate) jsonRes._tauriUpdate = late._tauriUpdate;
+        if (late?._tauriUpdate) fastRes._tauriUpdate = late._tauriUpdate;
       });
-      return jsonRes;
+      return fastRes;
     }
 
     const lateTauri = await tauriCheckPromise;
     if (lateTauri?.hasUpdate) return lateTauri;
 
     try {
-      const rustRes = await withTimeout(invoke('check_app_update', { currentVersion: APP_VERSION }), 4500);
-      if (rustRes?.hasUpdate) return rustRes;
+      const rustFallback = await withTimeout(
+        invoke('check_app_update', { currentVersion: APP_VERSION }),
+        4500
+      );
+      if (rustFallback?.hasUpdate) return rustFallback;
     } catch {
       // ignore
     }
@@ -143,7 +157,7 @@ export async function checkForUpdate() {
   }
 
   // Browser dev fallback
-  const fast = await fetchLatestJsonFast().catch(() => null);
+  const fast = await fetchLatestJsonFastBrowser().catch(() => null);
   if (fast) return fast;
 
   const res = await fetch(`${GITHUB_RELEASES_API}?t=${Date.now()}`, {

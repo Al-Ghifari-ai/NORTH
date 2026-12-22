@@ -1,42 +1,122 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Timer, Play, Pause, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Timer, Play, Pause, RotateCcw, Bell, BellOff, X } from 'lucide-react';
 
 const PRESETS = [
-  { id: 'focus25', label: 'Fokus 25m', mins: 25 },
-  { id: 'deep45', label: 'Mendalam 45m', mins: 45 },
-  { id: 'break5', label: 'Istirahat 5m', mins: 5 },
+  { id: 'focus25', label: '25 mnt', full: 'Fokus 25m', mins: 25 },
+  { id: 'deep45', label: '45 mnt', full: 'Mendalam 45m', mins: 45 },
+  { id: 'break5', label: '5 mnt', full: 'Istirahat 5m', mins: 5 },
 ];
 
-const SOUNDS = [
-  { id: 'none', label: 'Senyap' },
-  { id: 'rain', label: 'Hujan Lembut' },
-  { id: 'wind', label: 'Angin Gunung' },
-  { id: 'brown', label: 'Fokus Hangat' },
-];
+/**
+ * Clean, warm 2-note soft marimba/bell chime (C5 -> G5) using Web Audio API.
+ * Reliable across Windows WebView2 and macOS WKWebView with zero harsh buzz or external MP3s.
+ */
+function playGentleChime(sharedCtxRef) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    let ctx = sharedCtxRef?.current;
+    if (!ctx || ctx.state === 'closed') {
+      ctx = new AudioCtx();
+      if (sharedCtxRef) sharedCtxRef.current = ctx;
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime + 0.02;
+    const notes = [
+      { freq: 523.25, start: 0, dur: 0.75, vol: 0.16 }, // C5
+      { freq: 783.99, start: 0.22, dur: 1.05, vol: 0.14 }, // G5
+    ];
+
+    notes.forEach(({ freq, start, dur, vol }) => {
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const overtoneGain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(freq * 2, now + start);
+
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(vol, now + start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+
+      overtoneGain.gain.setValueAtTime(0.0001, now + start);
+      overtoneGain.gain.exponentialRampToValueAtTime(vol * 0.22, now + start + 0.02);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur * 0.6);
+
+      osc.connect(gain);
+      overtone.connect(overtoneGain);
+      overtoneGain.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now + start);
+      overtone.start(now + start);
+      osc.stop(now + start + dur + 0.05);
+      overtone.stop(now + start + dur + 0.05);
+    });
+  } catch {
+    // Ignore audio errors if device audio is muted/unavailable
+  }
+}
 
 export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = false }) {
   const [open, setOpen] = useState(false);
   const [presetId, setPresetId] = useState('focus25');
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
-  const [soundId, setSoundId] = useState('none');
-  const [volume, setVolume] = useState(0.22);
+  const [chimeEnabled, setChimeEnabled] = useState(true);
+  const [popPos, setPopPos] = useState({ left: 82, top: 180 });
 
   const audioCtxRef = useRef(null);
-  const gainNodeRef = useRef(null);
-  const sourceNodeRef = useRef(null);
   const loggedSecRef = useRef(0);
-  const wrapRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
+  const chimeRef = useRef(chimeEnabled);
+  chimeRef.current = chimeEnabled;
+
+  // Position portal safely inside viewport so it is NEVER clipped at the top or bottom
+  function updatePopoverPosition() {
+    if (!triggerRef.current || typeof window === 'undefined') return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popH = 264;
+    const popW = 264;
+    const left = Math.min(window.innerWidth - popW - 14, rect.right + 12);
+    const idealTop = rect.top - 40;
+    const clampedTop = Math.max(16, Math.min(window.innerHeight - popH - 16, idealTop));
+    setPopPos({ left: Math.max(12, left), top: clampedTop });
+  }
 
   useEffect(() => {
     if (!open) return;
+    updatePopoverPosition();
+    const onResize = () => updatePopoverPosition();
     const onDocClick = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
-        setOpen(false);
+      if (
+        triggerRef.current?.contains(e.target) ||
+        popoverRef.current?.contains(e.target)
+      ) {
+        return;
       }
+      setOpen(false);
     };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('resize', onResize);
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   // Countdown & real study-minute logging
@@ -53,10 +133,13 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
         }
         if (prev <= 1) {
           setRunning(false);
+          if (chimeRef.current) {
+            playGentleChime(audioCtxRef);
+          }
           showToast?.(
             presetId === 'break5'
               ? 'Waktu istirahat selesai — siap lanjut belajar!'
-              : 'Sesi fokus selesai! Menit belajarmu sudah tercatat di Progres.'
+              : 'Sesi fokus selesai! Menit belajarmu tercatat di Progres.'
           );
           return 0;
         }
@@ -66,88 +149,36 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
     return () => clearInterval(id);
   }, [running, presetId, onLogMinutes, showToast]);
 
-  // Pure offline Web Audio API synthesized ambient soundscape (zero MP3 bloat)
+  // Clean up audio context on unmount
   useEffect(() => {
-    function stopAudio() {
-      try {
-        sourceNodeRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      sourceNodeRef.current = null;
-      if (audioCtxRef.current) {
+    return () => {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
       }
-      gainNodeRef.current = null;
-    }
+    };
+  }, []);
 
-    if (soundId === 'none' || !running) {
-      stopAudio();
-      return stopAudio;
-    }
-
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return stopAudio;
-      const ctx = new AudioCtx();
-      const bufferSize = ctx.sampleRate * 3;
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-
-      let lastOut = 0;
-      for (let i = 0; i < bufferSize; i += 1) {
-        const white = Math.random() * 2 - 1;
-        if (soundId === 'brown') {
-          data[i] = (lastOut + 0.02 * white) / 1.02;
-          lastOut = data[i];
-          data[i] *= 2.8;
-        } else if (soundId === 'wind') {
-          data[i] = (lastOut + 0.04 * white) / 1.04;
-          lastOut = data[i];
-          data[i] *= 1.8 * (0.65 + 0.35 * Math.sin((i / bufferSize) * Math.PI * 2));
-        } else {
-          // Soft rain (pink-ish filtered noise)
-          data[i] = (lastOut + 0.14 * white) / 1.14;
-          lastOut = data[i];
-          data[i] *= 1.2;
-        }
-      }
-
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = soundId === 'wind' ? 'bandpass' : 'lowpass';
-      filter.frequency.value = soundId === 'rain' ? 1400 : soundId === 'wind' ? 420 : 620;
-
-      const gain = ctx.createGain();
-      gain.gain.value = volume;
-
-      source.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      source.start();
-
-      audioCtxRef.current = ctx;
-      gainNodeRef.current = gain;
-      sourceNodeRef.current = source;
-    } catch {
-      // Ignore audio errors if blocked
-    }
-
-    return stopAudio;
-  }, [soundId, running]);
-
-  useEffect(() => {
-    if (gainNodeRef.current) {
-      gainNodeRef.current.gain.value = volume;
-    }
-  }, [volume]);
+  const activePreset = PRESETS.find((p) => p.id === presetId) || PRESETS[0];
+  const totalSecs = activePreset.mins * 60;
+  const progressRatio = totalSecs > 0 ? Math.max(0, Math.min(1, 1 - secondsLeft / totalSecs)) : 0;
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const secs = String(secondsLeft % 60).padStart(2, '0');
+
+  function unlockAudio() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }
 
   function selectPreset(p) {
     setPresetId(p.id);
@@ -156,28 +187,44 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
     loggedSecRef.current = 0;
   }
 
-  return (
-    <div ref={wrapRef} className="focus-timer-wrap">
-      <button
-        type="button"
-        className={`sidebar-nav-item focus-sidebar-btn ${running ? 'active' : ''}`}
-        onClick={() => setOpen((o) => !o)}
-        title="Timer Fokus Belajar & Suara Latar"
-      >
-        <Timer size={17} />
-        {!collapsed && <span>{running ? `Fokus · ${mins}:${secs}` : 'Timer Fokus'}</span>}
-      </button>
+  function handleToggleRun() {
+    unlockAudio();
+    if (secondsLeft === 0) {
+      setSecondsLeft(activePreset.mins * 60);
+    }
+    setRunning((r) => !r);
+  }
 
-      {open && (
-        <div className="focus-popover">
+  const popoverNode = open && typeof document !== 'undefined'
+    ? createPortal(
+        <div
+          ref={popoverRef}
+          className="focus-glass-popover anim-panel-playful"
+          style={{ left: `${popPos.left}px`, top: `${popPos.top}px` }}
+          role="dialog"
+          aria-label="Timer Fokus Belajar"
+        >
           <div className="focus-pop-head">
-            <span className="focus-pop-title">Timer Fokus Belajar</span>
-            <button type="button" className="icon-btn-ghost" onClick={() => setOpen(false)}>
+            <span className="focus-pop-title">Timer Fokus</span>
+            <button
+              type="button"
+              className="focus-close-btn"
+              onClick={() => setOpen(false)}
+              aria-label="Tutup timer"
+            >
               <X size={14} />
             </button>
           </div>
 
-          <div className="focus-clock">{mins}:{secs}</div>
+          <div className="focus-clock-wrap">
+            <div className="focus-clock">{mins}:{secs}</div>
+            <div className="focus-progress-track">
+              <div
+                className="focus-progress-fill"
+                style={{ width: `${Math.round(progressRatio * 100)}%` }}
+              />
+            </div>
+          </div>
 
           <div className="focus-preset-row">
             {PRESETS.map((p) => (
@@ -196,13 +243,7 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
             <button
               type="button"
               className="focus-main-btn"
-              onClick={() => {
-                if (secondsLeft === 0) {
-                  const p = PRESETS.find((x) => x.id === presetId) || PRESETS[0];
-                  setSecondsLeft(p.mins * 60);
-                }
-                setRunning((r) => !r);
-              }}
+              onClick={handleToggleRun}
             >
               {running ? <Pause size={14} /> : <Play size={14} />}
               <span>{running ? 'Jeda' : 'Mulai Fokus'}</span>
@@ -211,9 +252,9 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
               type="button"
               className="focus-reset-btn"
               onClick={() => {
-                const p = PRESETS.find((x) => x.id === presetId) || PRESETS[0];
                 setRunning(false);
-                setSecondsLeft(p.mins * 60);
+                setSecondsLeft(activePreset.mins * 60);
+                loggedSecRef.current = 0;
               }}
               title="Reset timer"
             >
@@ -221,38 +262,48 @@ export default function FocusTimerWidget({ onLogMinutes, showToast, collapsed = 
             </button>
           </div>
 
-          <div className="focus-sound-block">
-            <div className="focus-sound-label">
-              {soundId === 'none' ? <VolumeX size={13} /> : <Volume2 size={13} />}
-              <span>Suara Latar (aktif saat fokus)</span>
-            </div>
-            <div className="focus-sound-grid">
-              {SOUNDS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`focus-sound-chip ${soundId === s.id ? 'active' : ''}`}
-                  onClick={() => setSoundId(s.id)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            {soundId !== 'none' && (
-              <input
-                type="range"
-                min="0.05"
-                max="0.55"
-                step="0.02"
-                value={volume}
-                onChange={(e) => setVolume(Number(e.target.value))}
-                className="focus-vol-slider"
-                aria-label="Volume suara latar"
-              />
+          <div className="focus-chime-row">
+            <button
+              type="button"
+              className={`focus-chime-toggle ${chimeEnabled ? 'active' : ''}`}
+              onClick={() => {
+                const next = !chimeEnabled;
+                setChimeEnabled(next);
+                if (next) playGentleChime(audioCtxRef);
+              }}
+            >
+              {chimeEnabled ? <Bell size={13} /> : <BellOff size={13} />}
+              <span>{chimeEnabled ? 'Bel selesai aktif' : 'Bel selesai senyap'}</span>
+            </button>
+            {chimeEnabled && (
+              <button
+                type="button"
+                className="focus-chime-test"
+                onClick={() => playGentleChime(audioCtxRef)}
+                title="Dengarkan bunyi bel selesai"
+              >
+                Tes
+              </button>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+        document.body
+      )
+    : null;
+
+  return (
+    <div className="focus-timer-wrap">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`sidebar-nav-item focus-sidebar-btn ${running ? 'active' : ''}`}
+        onClick={() => setOpen((o) => !o)}
+        title="Timer Fokus Belajar"
+      >
+        <Timer size={17} />
+        {!collapsed && <span>{running ? `Fokus · ${mins}:${secs}` : 'Timer Fokus'}</span>}
+      </button>
+      {popoverNode}
     </div>
   );
 }

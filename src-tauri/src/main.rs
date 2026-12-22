@@ -1787,6 +1787,385 @@ async fn cli_get_usage(cli_kind: String, passive: Option<bool>) -> Result<CliUsa
     .map_err(|e| format!("Gagal membaca usage CLI: {e}"))?
 }
 
+
+// ============================================================================
+// NORTH v0.8.0 — Instant CORS-free Updater, Native Rust PDF Extraction,
+// and Live Agentic Web Search / Deep Search Tools
+// ============================================================================
+
+const GITHUB_LATEST_JSON_URL: &str =
+    "https://github.com/Al-Ghifari-ai/NORTH/releases/latest/download/latest.json";
+
+#[derive(Debug, Deserialize)]
+struct LatestJsonMeta {
+    version: Option<String>,
+    notes: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FastUpdateResult {
+    has_update: bool,
+    current_version: String,
+    latest_version: String,
+    release_url: String,
+    notes: String,
+    seamless: bool,
+}
+
+#[command]
+async fn check_latest_json_fast(current_version: String) -> Result<FastUpdateResult, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(GITHUB_LATEST_JSON_URL)
+        .header(USER_AGENT, "NORTH-Desktop-Updater/0.8")
+        .header(ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("Gagal mengambil latest.json: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("latest.json HTTP {}", resp.status()));
+    }
+
+    let meta: LatestJsonMeta = resp
+        .json()
+        .await
+        .map_err(|e| format!("JSON latest.json tidak valid: {e}"))?;
+
+    let latest_version = meta
+        .version
+        .unwrap_or_default()
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .to_string();
+
+    if latest_version.is_empty() {
+        return Err("Versi kosong pada latest.json".to_string());
+    }
+
+    let has_update = is_newer_version(&latest_version, &current_version);
+    let notes = meta
+        .notes
+        .unwrap_or_default()
+        .lines()
+        .take(5)
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    Ok(FastUpdateResult {
+        has_update,
+        current_version,
+        latest_version,
+        release_url: GITHUB_RELEASES_WEB_LATEST.to_string(),
+        notes,
+        seamless: true,
+    })
+}
+
+#[command]
+async fn extract_pdf_bytes(data_base64: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data_base64.trim())
+            .map_err(|e| format!("Base64 PDF tidak valid: {e}"))?;
+        let text = pdf_extract::extract_text_from_mem(&bytes)
+            .map_err(|e| format!("Ekstraksi PDF native gagal: {e}"))?;
+        Ok(text)
+    })
+    .await
+    .map_err(|e| format!("Worker PDF error: {e}"))?
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebSearchHit {
+    title: String,
+    url: String,
+    snippet: String,
+    source: String,
+}
+
+fn decode_basic_html_entities(input: &str) -> String {
+    input
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
+}
+
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    decode_basic_html_entities(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn percent_encode_query(q: &str) -> String {
+    let mut out = String::new();
+    for b in q.as_bytes() {
+        match *b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char);
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{:02X}", other)),
+        }
+    }
+    out
+}
+
+fn percent_decode_url(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+fn extract_domain(url: &str) -> String {
+    let trimmed = url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_start_matches("www.");
+    trimmed.split('/').next().unwrap_or("web").to_string()
+}
+
+fn parse_ddg_html(html: &str, max_results: usize) -> Vec<WebSearchHit> {
+    let mut hits = Vec::new();
+    let mut rest = html;
+    while hits.len() < max_results {
+        let Some(pos) = rest.find("class=\"result__a\"") else {
+            break;
+        };
+        let chunk = &rest[pos..];
+        let href_start = chunk.find("href=\"").map(|i| i + 6);
+        let mut raw_url = String::new();
+        if let Some(hs) = href_start {
+            if let Some(he) = chunk[hs..].find('"') {
+                raw_url = decode_basic_html_entities(&chunk[hs..hs + he]);
+            }
+        }
+        // Unwrap DuckDuckGo uddg redirect URL if present
+        let clean_url = if let Some(u_idx) = raw_url.find("uddg=") {
+            let after = &raw_url[u_idx + 5..];
+            let end = after.find('&').unwrap_or(after.len());
+            percent_decode_url(&after[..end])
+        } else if raw_url.starts_with("//") {
+            format!("https:{raw_url}")
+        } else {
+            raw_url
+        };
+
+        let title = if let Some(gt) = chunk.find('>') {
+            let after_gt = &chunk[gt + 1..];
+            let end_a = after_gt.find("</a>").unwrap_or(0);
+            strip_html_tags(&after_gt[..end_a])
+        } else {
+            String::new()
+        };
+
+        let snippet = if let Some(sp) = chunk.find("class=\"result__snippet\"") {
+            let s_chunk = &chunk[sp..];
+            if let Some(gt) = s_chunk.find('>') {
+                let after_gt = &s_chunk[gt + 1..];
+                let end_tag = after_gt
+                    .find("</a>")
+                    .or_else(|| after_gt.find("</div>"))
+                    .unwrap_or(after_gt.len().min(360));
+                strip_html_tags(&after_gt[..end_tag])
+            } else {
+                String::new()
+            }
+        } else {
+            String::new()
+        };
+
+        if !title.is_empty() && clean_url.starts_with("http") {
+            let source = extract_domain(&clean_url);
+            hits.push(WebSearchHit {
+                title,
+                url: clean_url,
+                snippet,
+                source,
+            });
+        }
+
+        let advance = (pos + 20).min(rest.len());
+        rest = &rest[advance..];
+    }
+    hits
+}
+
+#[command]
+async fn agent_web_search(query: String, max_results: Option<usize>) -> Result<Vec<WebSearchHit>, String> {
+    let limit = max_results.unwrap_or(6).clamp(1, 10);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(9))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let encoded = percent_encode_query(query.trim());
+    let ddg_url = format!("https://html.duckduckgo.com/html/?q={encoded}");
+    if let Ok(resp) = client
+        .get(&ddg_url)
+        .header(
+            USER_AGENT,
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(html) = resp.text().await {
+                let hits = parse_ddg_html(&html, limit);
+                if !hits.is_empty() {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
+
+    // Automatic Wikipedia API fallback (id + en)
+    let mut wiki_hits = Vec::new();
+    for lang in ["id", "en"] {
+        if wiki_hits.len() >= limit {
+            break;
+        }
+        let wiki_url = format!(
+            "https://{lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch={encoded}&srlimit={limit}&format=json"
+        );
+        if let Ok(resp) = client
+            .get(&wiki_url)
+            .header(USER_AGENT, "NORTH-Desktop-Agent/0.8")
+            .send()
+            .await
+        {
+            if let Ok(val) = resp.json::<serde_json::Value>().await {
+                if let Some(arr) = val.pointer("/query/search").and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if wiki_hits.len() >= limit {
+                            break;
+                        }
+                        let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let snippet = strip_html_tags(
+                            item.get("snippet").and_then(|v| v.as_str()).unwrap_or(""),
+                        );
+                        if !title.is_empty() {
+                            let slug = percent_encode_query(&title.replace(' ', "_"));
+                            wiki_hits.push(WebSearchHit {
+                                title,
+                                url: format!("https://{lang}.wikipedia.org/wiki/{slug}"),
+                                snippet,
+                                source: format!("{lang}.wikipedia.org"),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(wiki_hits)
+}
+
+#[command]
+async fn agent_fetch_page(url: String) -> Result<String, String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("URL tidak valid".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(9))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(trimmed)
+        .header(
+            USER_AGENT,
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        .send()
+        .await
+        .map_err(|e| format!("Gagal membuka halaman: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+
+    let html = resp
+        .text()
+        .await
+        .map_err(|e| format!("Gagal membaca isi halaman: {e}"))?;
+
+    // Remove <script> and <style> blocks coarsely before stripping tags
+    let mut cleaned = String::with_capacity(html.len().min(65536));
+    let mut rest = html.as_str();
+    while !rest.is_empty() && cleaned.len() < 90_000 {
+        let lower = rest.to_ascii_lowercase();
+        let next_script = lower.find("<script");
+        let next_style = lower.find("<style");
+        let cut = match (next_script, next_style) {
+            (Some(a), Some(b)) => Some((a.min(b), if a <= b { "</script>" } else { "</style>" })),
+            (Some(a), None) => Some((a, "</script>")),
+            (None, Some(b)) => Some((b, "</style>")),
+            (None, None) => None,
+        };
+        match cut {
+            Some((idx, close_tag)) => {
+                cleaned.push_str(&rest[..idx]);
+                let after = &lower[idx..];
+                if let Some(end_idx) = after.find(close_tag) {
+                    rest = &rest[idx + end_idx + close_tag.len()..];
+                } else {
+                    break;
+                }
+            }
+            None => {
+                cleaned.push_str(rest);
+                break;
+            }
+        }
+    }
+
+    let text = strip_html_tags(&cleaned);
+    let truncated: String = text.chars().take(8000).collect();
+    Ok(truncated)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1799,7 +2178,11 @@ fn main() {
             cli_login,
             cli_submit_login_code,
             cli_chat,
-            cli_get_usage
+            cli_get_usage,
+            check_latest_json_fast,
+            extract_pdf_bytes,
+            agent_web_search,
+            agent_fetch_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running NORTH");

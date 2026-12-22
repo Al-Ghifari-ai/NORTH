@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
 import {
   Plus,
   User,
@@ -48,6 +47,8 @@ import {
   GraduationCap,
   FileDown,
   Command,
+  Wand2,
+  Compass,
 } from 'lucide-react';
 import { loadState, saveState, resetState, todayISO, saveMediaAsset, loadMediaAsset } from './storage.js';
 import { PROVIDERS, getProvider, callAI, testProviderConnection, fetchAvailableModels, cliCheckStatus, cliStartLogin, cliSubmitLoginCode } from './providers.js';
@@ -71,63 +72,16 @@ import FocusTimerWidget from './FocusTimerWidget.jsx';
 import FlashcardsView from './FlashcardsModal.jsx';
 import MindMapModal, { buildMindMapFromMarkdown } from './MindMapModal.jsx';
 import { exportStudySheetPdf, exportStudySheetMarkdown } from './studySheetExport.js';
+import SkillsModal from './SkillsModal.jsx';
+import {
+  DEFAULT_SKILLS,
+  buildActiveSkillsPrompt,
+  runAgenticResearch,
+  detectSkillCreationIntent,
+  autoCreateSkillFromPrompt,
+} from './agentEngine.js';
 
 const GITHUB_URL = 'https://github.com/Al-Ghifari-ai/NORTH';
-
-// v0.6.7.4 — pemilih topik liquid glass (pengganti <select> native yang kaku)
-function TopicGlassSelect({ value, options, onChange }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (!wrapRef.current?.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  return (
-    <div ref={wrapRef} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        className={`topic-select ${open ? 'is-open' : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span>{value || options[0] || '-'}</span>
-        <ChevronDown
-          size={14}
-          style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }}
-        />
-      </button>
-      {open && (
-        <div className="topic-glass-menu anim-ai-rise">
-          {options.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className={`topic-glass-opt ${opt === value ? 'active' : ''}`}
-              onClick={() => {
-                onChange({ target: { value: opt } });
-                setOpen(false);
-              }}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 const PROVIDER_ROWS = [
   ['openai', 'claude', 'gemini'],
@@ -399,11 +353,14 @@ export default function App() {
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
   const [whatsNewItems, setWhatsNewItems] = useState([
-    'Topbar kembali bersih & lega: Timer Fokus dipindah rapi ke sidebar, Mode Ajari Balik ke bilah chat, dan ikon Command (⌘) dihapus.',
-    'Ilustrasi gunung asli NORTH di halaman Progres dikembalikan utuh sesuai desain awal.',
-    'Liquid Glass kini netral bening (bebas sisa warna biru) sehingga menyatu 100% alami dengan warna latar belakang apa pun — termasuk tanpa kotak dobel di Penyedia AI.',
-    'Shortcut Spotlight dipindah ke Ctrl+Shift+K agar tidak pernah muncul tiba-tiba di Windows, plus halaman Pengaturan → Tampilan diperbarui lebih rapi.',
+    'Sistem Agentic Belajar baru: Web Search live, Deep Search multi-sumber dengan sitasi otomatis, dan NORTH Agent Skills (termasuk Auto-Create Skill dari chat atau modal Skills).',
+    'Ilustrasi gunung Progres kini berubah suasana otomatis (Pagi Sunrise, Siang, Malam Berbintang) dengan bentuk gunung asli NORTH 100% identik.',
+    'Timer Fokus didesain ulang dengan Liquid Glass penuh & bel selesai yang lembut (suara latar aneh dihapus), plus ekstraksi PDF native di Rust agar modul belajar langsung terbaca.',
+    'Menu lampiran Liquid Glass, teks Dark Mode jauh lebih tajam di wallpaper warna-warni, bubble chat user netral & rapi, sidebar lebih lega (menu Profil digabung ke Akun Saya, chip terpotong dihapus), dan notifikasi update muncul instan saat buka aplikasi.',
   ]);
+  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
+  const [searchMode, setSearchMode] = useState('off');
+  const [agentSteps, setAgentSteps] = useState([]);
   const [customBgRenderUrl, setCustomBgRenderUrl] = useState('');
   const [mindMapData, setMindMapData] = useState(null);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
@@ -412,9 +369,6 @@ export default function App() {
   const imageInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const folderInputRef = useRef(null);
-  const composerDockRef = useRef(null);
-  const pendingFlyIdRef = useRef(null);
-  const lastComposerRectRef = useRef(null);
   const mac = isMacOS();
   const modKey = mac ? '⌘' : 'Ctrl';
 
@@ -439,27 +393,6 @@ export default function App() {
     mq?.addEventListener?.('change', applyTheme);
     return () => mq?.removeEventListener?.('change', applyTheme);
   }, [state.settings.theme]);
-
-  // v0.6.6.1 — FLIP: bubble user "terbang" dari composer ke posisinya di chat
-  useEffect(() => {
-    const flyId = pendingFlyIdRef.current;
-    if (!flyId) return;
-    pendingFlyIdRef.current = null;
-    const row = document.querySelector(`[data-msg-id="${flyId}"]`);
-    const bubble = row?.querySelector('.user-bubble');
-    const from = lastComposerRectRef.current;
-    if (!row || !bubble || !from) return;
-    const b = bubble.getBoundingClientRect();
-    const dx = from.left + from.width / 2 - (b.left + b.width / 2);
-    const dy = from.top + from.height / 2 - (b.top + b.height / 2);
-    if (Math.abs(dx) > 1200 || Math.abs(dy) > 1200) return;
-    bubble.style.setProperty('--fly-dx', `${dx}px`);
-    bubble.style.setProperty('--fly-dy', `${dy}px`);
-    row.classList.remove('anim-user-slide');
-    row.classList.add('anim-user-fly');
-    const clear = () => row.classList.remove('anim-user-fly');
-    bubble.addEventListener('animationend', clear, { once: true });
-  }, [state.conversations]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -583,7 +516,7 @@ export default function App() {
         setState((p) => ({ ...p, activeTab: 'chat' }));
       } else if (k === '2' && state.screen === 'app') {
         e.preventDefault();
-        setState((p) => ({ ...p, activeTab: 'profile' }));
+        setState((p) => ({ ...p, activeTab: 'account' }));
       } else if (k === '3' && state.screen === 'app') {
         e.preventDefault();
         setState((p) => ({ ...p, activeTab: 'progress' }));
@@ -621,8 +554,9 @@ export default function App() {
     state.conversations.find((c) => c.id === state.activeConversationId) ||
     state.conversations[0];
 
-  const spacesList = Array.isArray(state.spaces) ? state.spaces : [];
-  const activeSpaceId = state.activeSpaceId || 'all';
+  const activeSkills =
+    Array.isArray(state.skills) && state.skills.length > 0 ? state.skills : DEFAULT_SKILLS;
+  const enabledSkillsCount = activeSkills.filter((s) => s.enabled).length;
   const flashcardsList = Array.isArray(state.flashcards) ? state.flashcards : [];
   const dueFlashcardsCount = flashcardsList.filter((c) => !c.nextReviewAt || c.nextReviewAt <= Date.now()).length;
   const isDarkTheme =
@@ -632,14 +566,10 @@ export default function App() {
       window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 
   const filteredConvs = state.conversations.filter((c) => {
-    const matchSpace =
-      activeSpaceId === 'all' ||
-      (c.spaceId || '').toLowerCase() === activeSpaceId.toLowerCase() ||
-      (c.topic || '').toLowerCase() === activeSpaceId.toLowerCase();
-    const matchSearch =
+    return (
       !searchQuery.trim() ||
-      c.title.toLowerCase().includes(searchQuery.trim().toLowerCase());
-    return matchSpace && matchSearch;
+      c.title.toLowerCase().includes(searchQuery.trim().toLowerCase())
+    );
   });
 
   // Intentional Quick Ask Spotlight shortcut (Ctrl+Shift+K / Cmd+Shift+K only — never Alt+Space on Windows)
@@ -682,15 +612,33 @@ export default function App() {
     const raw = String(msg?.content || '');
     const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
     const topic = activeConv?.topic || state.profile?.topics?.[0] || 'Umum';
+    const stripMd = (s) =>
+      String(s || '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/_([^_]+)_/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/^#+\s*/, '')
+        .trim();
+    const skipTermRe = /^(?:orang\s+[a-z0-9]|menit\s+\d|langkah\s+\d|hari\s+\d|contoh|catatan|tips|peringatan|ringkasan|kesimpulan|tujuan|target)$/i;
     const generated = [];
     for (const line of lines) {
-      const m = line.match(/^(?:[-*•]|\d+\.)\s+\*\*([^*]{3,80})\*\*[:\s—–-]+(.{8,240})/);
+      const m = line.match(/^(?:[-*•]|\d+\.)\s+\*\*([^*]{3,80})\*\*[:\s—–-]+(.{10,260})/);
       if (m && generated.length < 6) {
+        const cleanTerm = stripMd(m[1]).replace(/[:：\s]+$/, '').trim();
+        const cleanAns = stripMd(m[2]);
+        if (!cleanTerm || cleanTerm.length < 3 || skipTermRe.test(cleanTerm) || cleanAns.length < 10) {
+          continue;
+        }
+        const front = cleanTerm.endsWith('?')
+          ? cleanTerm
+          : `Jelaskan konsep: ${cleanTerm}`;
         generated.push({
           id: `fc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           topic,
-          front: `Apa yang dimaksud dengan ${m[1].trim()}?`,
-          back: m[2].replace(/\*\*/g, '').trim(),
+          front,
+          back: cleanAns,
           intervalDays: 1,
           ease: 2.5,
           nextReviewAt: Date.now(),
@@ -760,18 +708,46 @@ export default function App() {
     }));
   }
 
-  function handleCreateSpace() {
-    const name = window.prompt('Nama Ruang Belajar baru (misal: Psikologi, Coding, Bahasa Inggris):');
-    if (!name || !name.trim()) return;
-    const clean = name.trim().slice(0, 28);
+  function handleToggleSkill(skillId) {
     updateState((prev) => {
-      const existing = Array.isArray(prev.spaces) ? prev.spaces : [];
-      if (existing.some((s) => s.toLowerCase() === clean.toLowerCase())) {
-        return { ...prev, activeSpaceId: clean };
-      }
-      return { ...prev, spaces: [...existing, clean], activeSpaceId: clean };
+      const base = Array.isArray(prev.skills) && prev.skills.length ? prev.skills : DEFAULT_SKILLS;
+      return {
+        ...prev,
+        skills: base.map((s) => (s.id === skillId ? { ...s, enabled: !s.enabled } : s)),
+      };
     });
-    showToast?.(`Ruang "${clean}" aktif`);
+  }
+
+  function handleAddSkill(newSkill) {
+    updateState((prev) => {
+      const base = Array.isArray(prev.skills) && prev.skills.length ? prev.skills : DEFAULT_SKILLS;
+      return {
+        ...prev,
+        skills: [newSkill, ...base],
+      };
+    });
+  }
+
+  function handleDeleteSkill(skillId) {
+    updateState((prev) => {
+      const base = Array.isArray(prev.skills) && prev.skills.length ? prev.skills : DEFAULT_SKILLS;
+      return {
+        ...prev,
+        skills: base.filter((s) => s.id !== skillId),
+      };
+    });
+  }
+
+  async function quickCallAIForSkill(promptText) {
+    return callAI({
+      providerId: state.providerId,
+      apiKey: activeApiKey,
+      customConfig: state.customConfig,
+      modelOverride: activeModel,
+      effort: 'low',
+      systemPrompt: 'Kamu adalah perancang NORTH Agent Skill. Jawab HANYA JSON valid tanpa markdown.',
+      messages: [{ role: 'user', content: promptText }],
+    });
   }
 
   const selectedTopicObj =
@@ -1142,7 +1118,9 @@ export default function App() {
         content: body || bodyNoQuiz || rawReply,
         nextStep,
         quiz: inlineQuiz || null,
-        modelLabel: `${activeModel} · ${state.reasoningEffort}`,
+        sources: researchResult?.sources || [],
+        searchMode: researchResult?.mode || null,
+        modelLabel: `${activeModel} · ${state.reasoningEffort}${researchResult ? (researchResult.mode === 'deep' ? ' · Deep Search' : ' · Web') : ''}`,
         timestamp: Date.now(),
       };
       const cliKindUsed = activeProvider?.type === 'cli' ? activeProvider.cliKind : null;
@@ -1166,6 +1144,7 @@ export default function App() {
     } finally {
       if (activeReqIdRef.current === reqId) {
         setIsSending(false);
+        setAgentSteps([]);
       }
     }
   }
@@ -1292,7 +1271,7 @@ export default function App() {
 
   // Allow Ctrl+V / Cmd+V image paste anywhere in Chat view
   useEffect(() => {
-    if (state.screen !== 'app' || state.activeTab !== 'chat') return;
+    if (screen !== 'app' || activeTab !== 'chat') return;
     const onWinPaste = (e) => {
       if (e.defaultPrevented) return;
       const target = e.target;
@@ -1307,7 +1286,7 @@ export default function App() {
     };
     window.addEventListener('paste', onWinPaste);
     return () => window.removeEventListener('paste', onWinPaste);
-  }, [state.screen, state.activeTab]);
+  }, [screen, activeTab]);
 
   async function handleAttachFiles(e, isFolder = false) {
     const files = Array.from(e.target.files || []);
@@ -1624,12 +1603,53 @@ export default function App() {
       return;
     }
 
+    const skillGoal = detectSkillCreationIntent(text);
+    if (skillGoal && curAtts.length === 0) {
+      setComposerText('');
+      setChatError('');
+      setIsSending(true);
+      const convId = activeConv.id;
+      const userMsg = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        content: text,
+        timestamp: Date.now(),
+      };
+      const nextHistory = [...(activeConv.messages || []), userMsg];
+      updateState((prev) => ({
+        ...prev,
+        conversations: prev.conversations.map((c) =>
+          c.id === convId ? { ...c, messages: nextHistory, updatedAt: Date.now() } : c
+        ),
+      }));
+      try {
+        setAgentSteps([{ id: 'sk1', label: `Merancang skill otomatis: "${skillGoal.slice(0, 42)}"…`, status: 'running' }]);
+        const created = await autoCreateSkillFromPrompt(skillGoal, quickCallAIForSkill);
+        handleAddSkill(created);
+        const aiMsg = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: `Skill **${created.name}** berhasil dibuat dan langsung diaktifkan.\n\n- **Deskripsi:** ${created.description}\n- **Cara kerja:** ${created.instruction}\n\nKamu bisa mengatur, menonaktifkan, atau menambah skill lain kapan saja melalui menu **Skills** di sidebar.`,
+          modelLabel: 'NORTH Agent · Auto-Skill',
+          timestamp: Date.now(),
+        };
+        updateState((prev) => ({
+          ...prev,
+          conversations: prev.conversations.map((c) =>
+            c.id === convId ? { ...c, messages: [...nextHistory, aiMsg], updatedAt: Date.now() } : c
+          ),
+        }));
+        showToast?.(`Skill "${created.name}" aktif`);
+      } finally {
+        setAgentSteps([]);
+        setIsSending(false);
+      }
+      return;
+    }
+
     setComposerText('');
     setAttachments([]);
     setChatError('');
-
-    const dockEl = composerDockRef.current;
-    lastComposerRectRef.current = dockEl ? dockEl.getBoundingClientRect() : null;
 
     const convId = activeConv.id;
     const convTopic = activeConv.topic || state.profile.topics[0] || '';
@@ -1659,8 +1679,6 @@ export default function App() {
           : text
         : activeConv.title;
 
-    pendingFlyIdRef.current = userMsg.id;
-
     updateState((prev) => ({
       ...prev,
       conversations: prev.conversations.map((c) =>
@@ -1677,12 +1695,34 @@ export default function App() {
     const reqId = ++activeReqIdRef.current;
     setChatError('');
     setIsSending(true);
+    setAgentSteps([]);
+    let researchResult = null;
     try {
-      const apiMessages = nextHistory.slice(-12).map((m) => ({
-        role: m.role,
-        content: m.fullContent || m.content,
-        attachments: m.attachments,
-      }));
+      if (searchMode === 'web' || searchMode === 'deep') {
+        researchResult = await runAgenticResearch({
+          query: text,
+          mode: searchMode,
+          onStep: (steps) => {
+            if (activeReqIdRef.current === reqId) setAgentSteps(steps);
+          },
+        });
+        if (activeReqIdRef.current !== reqId) return;
+      }
+
+      const apiMessages = nextHistory.slice(-12).map((m, idx, arr) => {
+        const baseContent = m.fullContent || m.content;
+        const isLastUser = idx === arr.length - 1 && m.role === 'user';
+        return {
+          role: m.role,
+          content:
+            isLastUser && researchResult?.researchContext
+              ? `${baseContent}${researchResult.researchContext}`
+              : baseContent,
+          attachments: m.attachments,
+        };
+      });
+
+      const skillsPrompt = buildActiveSkillsPrompt(activeSkills);
       const rawReply = await callAI({
         providerId: state.providerId,
         apiKey: activeApiKey,
@@ -1695,11 +1735,11 @@ export default function App() {
           state.tutorMode,
           state.reasoningEffort,
           lang
-        )}${
+        )}${skillsPrompt}${
           state.feynmanMode
             ? '\n\n[MODE FEYNMAN / AJARI BALIK AKTIF]: Berperanlah sebagai murid yang antusias dan kritis. Minta pengguna menjelaskan konsep dengan bahasa mereka sendiri, ajukan 1-2 pertanyaan klarifikasi ringan bila ada bagian yang masih kabur, lalu berikan umpan balik singkat bagian mana yang sudah sangat jelas dan bagian mana yang perlu diperkuat.'
             : ''
-        }`, 
+        }`,
         messages: apiMessages,
       });
       if (activeReqIdRef.current !== reqId) return;
@@ -1953,45 +1993,6 @@ export default function App() {
       ),
     }));
     showToast(t(lang, 'deletedMsgToast'));
-  }
-
-  // v0.6.7.3 — hapus pesan milik sendiri (beserta balasan AI yang menyertainya)
-  function handleDeleteUserMessage(msgId) {
-    if (!activeConv || isSending) return;
-    const msgs = activeConv.messages || [];
-    const idx = msgs.findIndex((m) => m.id === msgId);
-    if (idx < 0) return;
-    const kept = msgs.filter((m, i) => i !== idx && !(i === idx + 1 && m.role === 'assistant'));
-    updateState((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === activeConv.id ? { ...c, messages: kept, updatedAt: Date.now() } : c
-      ),
-    }));
-    showToast(t(lang, 'deletedMsgToast'));
-  }
-
-  // v0.6.7.3 — kirim ulang pesan milik sendiri (buang balasan lama, minta jawaban baru)
-  async function handleRetryUserMessage(msgId) {
-    if (isSending || !activeConv) return;
-    const msgs = activeConv.messages || [];
-    const idx = msgs.findIndex((m) => m.id === msgId);
-    if (idx < 0) return;
-    const target = msgs[idx];
-    const historyBefore = msgs.slice(0, idx);
-    const convId = activeConv.id;
-    const convTopic = activeConv.topic || state.profile.topics[0] || '';
-    const resentMsg = { ...target, id: `u-${Date.now()}` };
-    pendingFlyIdRef.current = resentMsg.id;
-    updateState((prev) => ({
-      ...prev,
-      conversations: prev.conversations.map((c) =>
-        c.id === convId
-          ? { ...c, messages: [...historyBefore, resentMsg], updatedAt: Date.now() }
-          : c
-      ),
-    }));
-    await executeAiTurn(convId, convTopic, [...historyBefore, resentMsg], target.content);
   }
 
   // Hydrate persistent high-res avatar & 4K custom background from IndexedDB on startup
@@ -2753,7 +2754,7 @@ export default function App() {
                 if (onbStep === 0) {
                   if (onboardingOrigin === 'profile') {
                     setOnboardingOrigin('setup');
-                    updateState({ screen: 'app', activeTab: 'profile' });
+                    updateState({ screen: 'app', activeTab: 'account' });
                   } else {
                     updateState({ screen: 'provider' });
                   }
@@ -2795,41 +2796,8 @@ export default function App() {
      ======================================================================== */
   if (state.screen === 'settings') {
     const s = state.settings;
-    const setSetting = (key, val, ev) => {
-      const apply = () =>
-        updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
-
-      // v0.6.6.1 — Theme orb reveal (View Transitions API, fallback = instant switch)
-      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-      if (key === 'theme' && ev && !reduceMotion && typeof document.startViewTransition === 'function') {
-        const dark =
-          val === 'Gelap' ||
-          (val === 'Sistem' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
-        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-        const x = ev.clientX || window.innerWidth / 2;
-        const y = ev.clientY || 0;
-        const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-        const transition = document.startViewTransition(() => {
-          flushSync(apply);
-        });
-        transition.ready
-          .then(() => {
-            document.documentElement.animate(
-              {
-                clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
-              },
-              {
-                duration: 480,
-                easing: 'cubic-bezier(0.22, 0.85, 0.3, 1)',
-                pseudoElement: '::view-transition-new(root)',
-              }
-            );
-          })
-          .catch(() => {});
-        return;
-      }
-      apply();
-    };
+    const setSetting = (key, val) =>
+      updateState((prev) => ({ ...prev, settings: { ...prev.settings, [key]: val } }));
 
     return (
       <div
@@ -2922,7 +2890,7 @@ export default function App() {
                         key={opt.val}
                         type="button"
                         className={`seg-btn ${s.theme === opt.val ? 'active' : ''}`}
-                        onClick={(e) => setSetting('theme', opt.val, e)}
+                        onClick={() => setSetting('theme', opt.val)}
                       >
                         {opt.label}
                       </button>
@@ -3415,10 +3383,8 @@ export default function App() {
       ? t(lang, 'topbarProgress')
       : state.activeTab === 'providers'
         ? `NORTH — ${t(lang, 'providerTitle')}`
-      : state.activeTab === 'account'
+      : state.activeTab === 'account' || state.activeTab === 'profile'
         ? t(lang, 'topbarAccount')
-      : state.activeTab === 'profile'
-        ? t(lang, 'topbarProfile')
         : state.activeTab === 'saved'
           ? t(lang, 'topbarSaved')
           : activeConv?.isQuiz
@@ -3510,6 +3476,20 @@ export default function App() {
               </span>
             )}
           </button>
+          <button
+            type="button"
+            className={`sidebar-nav-item ${skillsModalOpen ? 'active' : ''}`}
+            title="NORTH Agent Skills"
+            onClick={() => setSkillsModalOpen(true)}
+          >
+            <Wand2 size={17} />
+            {!collapsed && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1 }}>
+                <span>Skills</span>
+                {enabledSkillsCount > 0 && <span className="sidebar-due-pill">{enabledSkillsCount}</span>}
+              </span>
+            )}
+          </button>
           <FocusTimerWidget onLogMinutes={handleLogFocusMinutes} showToast={showToast} collapsed={collapsed} />
 
           {collapsed && (
@@ -3528,33 +3508,7 @@ export default function App() {
         {!collapsed && (
           <>
             <div className="sidebar-sep" />
-            <div className="sidebar-spaces-bar">
-              <button
-                type="button"
-                className={`space-chip ${activeSpaceId === 'all' ? 'active' : ''}`}
-                onClick={() => updateState({ activeSpaceId: 'all' })}
-              >
-                Semua
-              </button>
-              {[...new Set([...spacesList, ...(state.profile?.topics || [])])].slice(0, 5).map((sp) => (
-                <button
-                  key={sp}
-                  type="button"
-                  className={`space-chip ${activeSpaceId === sp ? 'active' : ''}`}
-                  onClick={() => updateState({ activeSpaceId: sp })}
-                >
-                  {sp}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="space-chip space-chip-add"
-                onClick={handleCreateSpace}
-                title="Buat Ruang Belajar baru"
-              >
-                +
-              </button>
-            </div>
+
             <div className="sidebar-section-head">
               <span className="sidebar-section-label">{t(lang, 'conversations')}</span>
               <span className="sidebar-count-badge">{filteredConvs.length}</span>
@@ -3666,16 +3620,6 @@ export default function App() {
         )}
 
         <div className="sidebar-bottom">
-          <button
-            type="button"
-            className={`sidebar-nav-item ${state.activeTab === 'profile' ? 'active' : ''}`}
-            title={t(lang, 'learningProfile')}
-            onClick={() => updateState({ activeTab: 'profile' })}
-          >
-            <User size={17} />
-            {!collapsed && <span>{t(lang, 'profileNav')}</span>}
-          </button>
-
           <div className="sidebar-account">
             <button
               type="button"
@@ -3895,8 +3839,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* TAB CONTENT STAGE — v0.6.6.1 liquid tab transition */}
-        <div className="tab-stage" key={state.activeTab}>
         {/* TAB: CHAT & QUIZ */}
         {state.activeTab === 'chat' && (
           <>
@@ -3904,7 +3846,7 @@ export default function App() {
               <div className="chat-stream">
                 {activeConv?.messages?.map((msg) =>
                   msg.role === 'user' ? (
-                    <div key={msg.id} data-msg-id={msg.id} className="msg-row-user anim-user-slide">
+                    <div key={msg.id} className="msg-row-user anim-user-slide">
                       <div className="user-bubble">
                         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                           <div className="msg-att-row">
@@ -3920,29 +3862,7 @@ export default function App() {
                             )}
                           </div>
                         )}
-                        <div>{msg.content}</div>
-                        <div className="user-action-bar" role="toolbar" aria-label="Aksi pesan saya">
-                          <button
-                            type="button"
-                            className="ai-icon-action"
-                            disabled={isSending}
-                            onClick={() => handleRetryUserMessage(msg.id)}
-                            title={t(lang, 'retryUserTitle')}
-                            aria-label={t(lang, 'retryUserTitle')}
-                          >
-                            <RotateCw size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            className="ai-icon-action danger"
-                            disabled={isSending}
-                            onClick={() => handleDeleteUserMessage(msg.id)}
-                            title={t(lang, 'deleteUserTitle')}
-                            aria-label={t(lang, 'deleteUserTitle')}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
+                        <div className="user-bubble-text">{String(msg.content || '').trim()}</div>
                       </div>
                     </div>
                   ) : (
@@ -3962,6 +3882,29 @@ export default function App() {
                         )}
 
                         <MarkdownView content={msg.content} />
+
+                        {Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                          <div className="agent-sources-strip">
+                            <span className="agent-sources-label">
+                              {msg.searchMode === 'deep' ? 'Sumber Deep Search' : 'Sumber Web'}
+                            </span>
+                            <div className="agent-sources-list">
+                              {msg.sources.map((srcItem, sIdx) => (
+                                <a
+                                  key={`${msg.id}-src-${sIdx}`}
+                                  href={srcItem.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="agent-source-chip"
+                                  title={srcItem.title}
+                                >
+                                  <span className="agent-source-idx">{sIdx + 1}</span>
+                                  <span>{srcItem.source || srcItem.title}</span>
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {msg.isOffTopic && msg.offTopicReminder && (
                           <div className="offtopic-reminder-box">
@@ -4131,6 +4074,16 @@ export default function App() {
                           <span className="typing-dot" />
                         </span>
                       </div>
+                      {agentSteps.length > 0 && (
+                        <div className="agent-trail-box">
+                          {agentSteps.map((st) => (
+                            <div key={st.id} className={`agent-trail-step ${st.status}`}>
+                              <span className="agent-trail-dot" />
+                              <span>{st.label}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -4199,7 +4152,7 @@ export default function App() {
             />
 
             {/* Search-Expand Floating Composer with Inline Attachments & Stop AI */}
-            <form className="composer-dock" ref={composerDockRef} onSubmit={handleSendMessage}>
+            <form className="composer-dock" onSubmit={handleSendMessage}>
               <div
                 className={`composer-box ${
                   composerExpanded || composerText.length > 0 || attachments.length > 0 ? 'expanded' : ''
@@ -4268,6 +4221,30 @@ export default function App() {
 
                   <button
                     type="button"
+                    className={`composer-attach-btn feynman-composer-btn ${searchMode === 'web' ? 'active' : ''}`}
+                    title={searchMode === 'web' ? 'Web Search aktif — klik untuk mematikan' : 'Aktifkan Web Search live'}
+                    onClick={() => {
+                      const next = searchMode === 'web' ? 'off' : 'web';
+                      setSearchMode(next);
+                      showToast?.(next === 'web' ? 'Web Search aktif' : 'Web Search dimatikan');
+                    }}
+                  >
+                    <Globe size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`composer-attach-btn feynman-composer-btn ${searchMode === 'deep' ? 'active' : ''}`}
+                    title={searchMode === 'deep' ? 'Deep Search aktif — klik untuk mematikan' : 'Aktifkan Deep Search (riset multi-sumber & baca halaman penuh)'}
+                    onClick={() => {
+                      const next = searchMode === 'deep' ? 'off' : 'deep';
+                      setSearchMode(next);
+                      showToast?.(next === 'deep' ? 'Deep Search aktif' : 'Deep Search dimatikan');
+                    }}
+                  >
+                    <Compass size={15} />
+                  </button>
+                  <button
+                    type="button"
                     className={`composer-attach-btn feynman-composer-btn ${state.feynmanMode ? 'active' : ''}`}
                     title={state.feynmanMode ? 'Mode Ajari Balik (Feynman) aktif — klik untuk kembali ke tutor normal' : 'Aktifkan Mode Ajari Balik (Feynman)'}
                     onClick={() => {
@@ -4333,11 +4310,17 @@ export default function App() {
                 </div>
 
                 {state.progress.topics.length > 0 && (
-                  <TopicGlassSelect
+                  <select
+                    className="topic-select"
                     value={selectedTopicObj?.name || ''}
-                    options={state.progress.topics.map((tItem) => tItem.name)}
                     onChange={(e) => setSelectedTopicName(e.target.value)}
-                  />
+                  >
+                    {state.progress.topics.map((tItem) => (
+                      <option key={tItem.name} value={tItem.name}>
+                        {tItem.name}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </div>
 
@@ -4408,86 +4391,6 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB: PROFIL BELAJAR (BESPOKE LEARNING BLUEPRINT) */}
-        {state.activeTab === 'profile' && (
-          <div key="tab-profile" className="progress-scroll-area anim-panel-playful">
-            <div className="inner-panel-card lp-studio-card">
-              <div className="lp-hero">
-                <div className="lp-hero-left">
-                  <div
-                    className="lp-avatar-sync"
-                    style={
-                      !state.account?.avatarDataUrl
-                        ? { background: state.account?.avatarColor || '#1d4ed8' }
-                        : undefined
-                    }
-                    title={state.account?.displayName || t(lang, 'myAccount')}
-                  >
-                    {state.account?.avatarDataUrl ? (
-                      <img src={state.account.avatarDataUrl} alt="" className="lp-avatar-img" />
-                    ) : (
-                      <span>
-                        {(state.account?.displayName || 'N').trim().charAt(0).toUpperCase()}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <h2 className="lp-title">{t(lang, 'learningProfile')}</h2>
-                    <p className="lp-subtitle">{t(lang, 'profileSub')}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn-dark-solid"
-                  onClick={() => {
-                    setOnboardingOrigin('profile');
-                    setOnbStep(0);
-                    updateState({ screen: 'onboarding' });
-                  }}
-                >
-                  <Edit3 size={14} />
-                  <span>{t(lang, 'editOnboardingBtn')}</span>
-                </button>
-              </div>
-
-              <div className="lp-topics-band">
-                <div className="lp-band-label">{t(lang, 'focusTopicLabel')}</div>
-                <div className="lp-topic-pills">
-                  {(state.profile.topics && state.profile.topics.length ? state.profile.topics : ['Umum']).map((tp, idx) => (
-                    <span
-                      key={translateProfileValue('topics', tp, lang)}
-                      className="lp-topic-pill"
-                      style={{ animationDelay: `${idx * 45}ms` }}
-                    >
-                      <span className="lp-topic-dot" />
-                      {tp}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="lp-spec-grid">
-                <div className="lp-spec-cell">
-                  <span className="lp-spec-k">{t(lang, 'currentLevelLabel')}</span>
-                  <strong className="lp-spec-v">{translateProfileValue('level', state.profile.level, lang) || translateProfileValue('level', 'Pemula', lang)}</strong>
-                </div>
-                <div className="lp-spec-cell">
-                  <span className="lp-spec-k">{t(lang, 'dailyTargetLabel')}</span>
-                  <strong className="lp-spec-v">{translateProfileValue('dailyMinutes', state.profile.dailyMinutes, lang) || '30 menit'}</strong>
-                </div>
-                <div className="lp-spec-cell">
-                  <span className="lp-spec-k">{t(lang, 'explainStyleLabel')}</span>
-                  <strong className="lp-spec-v">{translateProfileValue('style', state.profile.style, lang) || state.tutorMode}</strong>
-                </div>
-                <div className="lp-spec-cell">
-                  <span className="lp-spec-k">{t(lang, 'learningGoalLabel')}</span>
-                  <strong className="lp-spec-v">{translateProfileValue('goal', state.profile.goal, lang) || 'Membangun pemahaman bertahap'}</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* TAB: IN-APP AI PROVIDERS & LIVE PACKAGE USAGE */}
         {state.activeTab === 'providers' && (
           <ProvidersHub
@@ -4502,7 +4405,7 @@ export default function App() {
         )}
 
         {/* TAB: MY ACCOUNT (BESPOKE ALPINE STUDIO PASSPORT) */}
-        {state.activeTab === 'account' && (
+        {(state.activeTab === 'account' || state.activeTab === 'profile') && (
           <div key="tab-account" className="progress-scroll-area anim-panel-playful">
             <div className="inner-panel-card acct-card acct-passport">
               <div className="acct-header-row acct-passport-head">
@@ -4709,6 +4612,63 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Merged Learning Profile Section inside My Account */}
+              <div className="acct-lp-section">
+                <div className="acct-lp-head">
+                  <div>
+                    <h3 className="acct-lp-title">{t(lang, 'learningProfile')}</h3>
+                    <p className="acct-lp-sub">{t(lang, 'profileSub')}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-white-outline"
+                    onClick={() => {
+                      setOnboardingOrigin('profile');
+                      setOnbStep(0);
+                      updateState({ screen: 'onboarding' });
+                    }}
+                  >
+                    <Edit3 size={14} />
+                    <span>{t(lang, 'editOnboardingBtn')}</span>
+                  </button>
+                </div>
+
+                <div className="lp-topics-band">
+                  <div className="lp-band-label">{t(lang, 'focusTopicLabel')}</div>
+                  <div className="lp-topic-pills">
+                    {(state.profile.topics && state.profile.topics.length ? state.profile.topics : ['Umum']).map((tp, idx) => (
+                      <span
+                        key={translateProfileValue('topics', tp, lang)}
+                        className="lp-topic-pill"
+                        style={{ animationDelay: `${idx * 45}ms` }}
+                      >
+                        <span className="lp-topic-dot" />
+                        {tp}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lp-spec-grid">
+                  <div className="lp-spec-cell">
+                    <span className="lp-spec-k">{t(lang, 'currentLevelLabel')}</span>
+                    <strong className="lp-spec-v">{translateProfileValue('level', state.profile.level, lang) || translateProfileValue('level', 'Pemula', lang)}</strong>
+                  </div>
+                  <div className="lp-spec-cell">
+                    <span className="lp-spec-k">{t(lang, 'dailyTargetLabel')}</span>
+                    <strong className="lp-spec-v">{translateProfileValue('dailyMinutes', state.profile.dailyMinutes, lang) || '30 menit'}</strong>
+                  </div>
+                  <div className="lp-spec-cell">
+                    <span className="lp-spec-k">{t(lang, 'explainStyleLabel')}</span>
+                    <strong className="lp-spec-v">{translateProfileValue('style', state.profile.style, lang) || state.tutorMode}</strong>
+                  </div>
+                  <div className="lp-spec-cell">
+                    <span className="lp-spec-k">{t(lang, 'learningGoalLabel')}</span>
+                    <strong className="lp-spec-v">{translateProfileValue('goal', state.profile.goal, lang) || 'Membangun pemahaman bertahap'}</strong>
+                  </div>
+                </div>
+              </div>
+
               {/* Calm hairline rows matching Profil Belajar & Settings */}
               <div className="acct-rows">
                 <div className="settings-row">
@@ -4871,8 +4831,16 @@ export default function App() {
           </div>
         )}
 
-        </div>
-
+        <SkillsModal
+          open={skillsModalOpen}
+          onClose={() => setSkillsModalOpen(false)}
+          skills={activeSkills}
+          onToggleSkill={handleToggleSkill}
+          onAddSkill={handleAddSkill}
+          onDeleteSkill={handleDeleteSkill}
+          callAI={quickCallAIForSkill}
+          showToast={showToast}
+        />
         {renderUpdateBanner()}
         {toastMsg && <div className="floating-toast">{toastMsg}</div>}
       </main>
