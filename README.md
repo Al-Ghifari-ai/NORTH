@@ -22,27 +22,32 @@
 
 ## 🧭 What is NORTH?
 
-NORTH turns "I want to learn *X*" into a structured journey. Ask for a **14-day roadmap**,
-learn each day with an AI tutor that explains with real-world examples, lock it in with an
-**in-chat quiz**, then watch your progress **climb a mountain** — all inside a native
-desktop app that keeps your keys, chats and progress **on your own machine**.
+NORTH turns *"I want to learn X"* into a structured journey — inside a native desktop app
+that keeps your keys, chats and progress **on your own machine**. No account, no cloud
+backend, no tracking. Just you, your AI provider of choice, and the climb.
 
-No account. No cloud backend. Just you, your provider of choice, and the climb.
+| | Step | What happens |
+| :---: | --- | --- |
+| **1** | **🧗 You set the destination** | Pick a topic — AI, psychology, languages, anything. NORTH builds a personalized **14-day roadmap** with daily targets that fit the time you have. |
+| **2** | **📚 You learn with the AI tutor** | Every lesson is explained with **concrete real-world examples**, in your preferred style (concise, step-by-step, analogy, deep research) — with **live citations** when Web Search is on. |
+| **3** | **🏔️ You see yourself climb** | Study minutes, quiz accuracy and streaks are mapped onto a **mountain you actually climb** — and it only counts what you truly study. |
 
 ## 📸 Screenshots
+
+> ℹ️ **Note on language:** all screenshots below use **Bahasa Indonesia**, one of the 11
+> built-in UI languages. Fresh installs start in **English** — switch anytime in
+> *Settings → Umum → Bahasa antarmuka*.
 
 <img src="docs/screenshots/chat.jpg" alt="NORTH chat — AI tutor replying with a structured study plan" width="100%" />
 <p align="center"><sub><b>AI Tutor Chat</b> — a 3-stage mentor: build the roadmap → teach the lesson → quiz you on it.</sub></p>
 
 <br/>
 
-| <img src="docs/screenshots/progress.jpg" alt="Mountain progress" width="100%" /> | <img src="docs/screenshots/quiz.jpg" alt="In-chat quiz" width="100%" /> |
+| <img src="docs/screenshots/progress.jpg" alt="Mountain progress" width="100%" /> | <img src="docs/screenshots/saved.jpg" alt="Saved materials" width="100%" /> |
 | :---: | :---: |
-| **Mountain Progress** — real study minutes, streaks & quiz accuracy | **In-Chat Quizzes** — instant feedback with per-question explanations |
-| <img src="docs/screenshots/saved.jpg" alt="Saved materials" width="100%" /> | <img src="docs/screenshots/providers.jpg" alt="AI providers" width="100%" /> |
-| **Saved Materials** — bookmark answers, export to PDF / Markdown, mind map | **17+ Providers** — BYOK API keys & CLI subscriptions in one place |
-| <img src="docs/screenshots/settings.jpg" alt="Settings" width="100%" /> | <img src="docs/screenshots/account.jpg" alt="My Account & Learning Profile" width="100%" /> |
-| **Liquid Glass Settings** — light / dark / system, 4K–8K wallpapers | **Account & Learning Profile** — topics, level, daily target, style |
+| **Mountain Progress** — real study minutes, 7-day consistency & topic accuracy | **Saved Materials** — bookmark answers; export to PDF / Markdown or mind map |
+| <img src="docs/screenshots/providers.jpg" alt="AI providers" width="100%" /> | <img src="docs/screenshots/settings.jpg" alt="Liquid Glass settings" width="100%" /> |
+| **17+ AI Providers** — BYOK API keys, local routers & CLI subscriptions | **Liquid Glass Settings** — language, light / dark / system theme, wallpaper |
 
 <br/>
 
@@ -57,14 +62,14 @@ No account. No cloud backend. Just you, your provider of choice, and the climb.
 | | Feature | What you get |
 | :---: | --- | --- |
 | 🗺️ | **3-Stage AI Mentor** | Personalized **14-day syllabus** → lesson with concrete examples → interactive quiz when you're ready. |
-| 🏔️ | **Dynamic Mountain Progress** | Real study time, quiz accuracy and climbing milestones tied strictly to the subjects *you* study. The mountain scenery follows your local time of day — **sunrise, day, or starry night** (click to preview). |
+| 🏔️ | **Dynamic Mountain Progress** | Real study time, quiz accuracy and climbing milestones tied strictly to the subjects *you* study. The scenery follows your local time — **sunrise, day, or starry night** (click the mountain to preview). |
 | 📝 | **In-Chat Quizzes** | **10–30 question** quizzes right inside the conversation, with difficulty control, one-attempt locking, answer explanations and a confetti finish. |
 | 🌐 | **Agentic Learning** | Toggle **Web Search** or **Deep Search** (multi-source, with inline citations) straight from the composer — and auto-create **NORTH Agent Skills** from chat (`create skill …`) or the Skills menu. |
-| 🔌 | **17+ AI Providers** | BYOK API keys, local routers and CLI subscriptions: **Antigravity**, **Codex**, **Claude Code**, **OpenCode**, **Command Code**, **OpenAI**, **Claude**, **Gemini**, **DeepSeek**, **OpenRouter**, **Mistral**, **NVIDIA**, **Kimi**, **GLM**, **Ollama**, **LM Studio** or **Custom**. Stored locally. |
-| 📎 | **Multimodal Chat** | Attach images, PDFs, documents, spreadsheets or whole folders. PDFs are extracted natively in Rust (`pdf-extract`), with `pdfjs-dist` and rendered-page fallback for scanned files. |
+| 🔌 | **17+ AI Providers** | BYOK API keys, local routers and CLI subscriptions: **OpenAI, Claude, Gemini, DeepSeek, OpenRouter, Mistral, NVIDIA, Kimi, GLM, Ollama, LM Studio, Custom** — plus **Antigravity, Codex, Claude Code, OpenCode, Command Code** CLI. Stored locally. |
+| 📎 | **Multimodal Chat** | Attach images, PDFs, documents, spreadsheets or whole folders. PDFs are extracted natively in Rust (`pdf-extract`), with a `pdfjs-dist` and rendered-page fallback for scanned files. |
 | 🃏 | **Saved Materials & Flashcards** | Bookmark any answer, export it to **PDF / Markdown**, generate a **mind map**, or turn it into spaced-repetition flashcards. |
 | ⏱️ | **Focus Timer** | A Liquid Glass timer with a gentle two-tone chime that logs your study minutes to the right topic. |
-| 🎨 | **Liquid Glass UI** | A clean macOS-inspired glass interface, a unified sidebar, light & dark themes and custom **4K / 8K wallpapers** rendered at full resolution. |
+| 🎨 | **Liquid Glass UI** | A clean macOS-inspired glass interface, a unified sidebar, light & dark themes, and custom **4K / 8K wallpapers** rendered at full resolution. |
 | 🌍 | **11 Languages** | English, Bahasa Indonesia, 日本語, 한국어, 中文, Español, Français, Deutsch, Italiano, العربية, Português — with RTL support. |
 | ⚡ | **Instant, Signed Auto-Updates** | Native Rust update check (`reqwest` → `latest.json` in ~300 ms) plus signed Tauri updates — no data lost. |
 
@@ -75,7 +80,42 @@ No account. No cloud backend. Just you, your provider of choice, and the climb.
 | **Windows (x64)** | [`NORTH-0.7.5-windows-x64.exe`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | Windows 10 / 11 (64-bit) |
 | **macOS (Apple Silicon)** | [`NORTH-0.7.5-macos-apple-silicon.dmg`](https://github.com/Al-Ghifari-ai/NORTH/releases/latest) | macOS 13+ (M1 – M4) |
 
-> Signed releases with auto-update. Every build is produced by GitHub Actions for both platforms.
+> Every release is built and signed by GitHub Actions for both platforms, with auto-update metadata included.
+
+## ⌨️ Keyboard shortcuts
+
+<details>
+<summary><b>Open the shortcut table</b></summary>
+<br/>
+
+| Action | Shortcut |
+| --- | --- |
+| New chat | `Ctrl` / `⌘` + `N` |
+| Focus the composer | `Ctrl` / `⌘` + `K` |
+| Toggle sidebar | `Ctrl` / `⌘` + `B` |
+| Settings | `Ctrl` / `⌘` + `,` |
+| Create quiz | `Ctrl` / `⌘` + `Shift` + `Q` |
+| Chat · Account · Progress · Saved | `Ctrl` / `⌘` + `1` / `2` / `3` / `4` |
+| Close menu / back | `Esc` |
+
+</details>
+
+## 🧱 Tech stack
+
+<details>
+<summary><b>See what NORTH is built with</b></summary>
+<br/>
+
+| Layer | Technology |
+| --- | --- |
+| Shell | **Tauri 2** (Rust) — signed auto-updater, native update check via `reqwest` |
+| Frontend | **React 18** + **Vite 5**, `markdown-it` + `highlight.js` + **KaTeX** math rendering |
+| Documents | Rust `pdf-extract` · `pdfjs-dist` · `fflate` (DOCX / PPTX / XLSX) |
+| UI | **Liquid Glass** design system, `lucide-react` icons, **Bricolage Grotesque** & **Figtree** fonts bundled locally |
+| Storage | `localStorage` + **IndexedDB** (`north_media_db`) for 4K/8K wallpapers, avatars & attachments |
+| CI/CD | GitHub Actions → Windows NSIS (`x64`) + macOS DMG (`Apple Silicon`) + `latest.json` |
+
+</details>
 
 ## 🛠️ Build from Source
 
@@ -110,9 +150,9 @@ docs/           README assets (banner + screenshots)
 ## 🔐 Privacy & Local-First
 
 NORTH has **no central backend**. Your API keys, CLI sessions, learning profile, chat
-history, attachments, flashcards and progress stay on your own computer (localStorage +
-IndexedDB for large media). Requests go straight from your machine to the AI provider
-you configured — nowhere else.
+history, attachments, flashcards and progress stay on your own computer (`localStorage` +
+IndexedDB for large media). Requests go straight from your machine to the AI provider you
+configured — nowhere else.
 
 ---
 
