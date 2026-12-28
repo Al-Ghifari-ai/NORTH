@@ -34,7 +34,7 @@ backend, no tracking. Just you, your AI provider of choice, and the climb.
 
 ## 📸 Screenshots
 
-> ℹ️ **Note on language:** all screenshots below use **Bahasa Indonesia**, one of the 11
+> ℹ️ **Note on language:** all screenshots below use **Indonesian**, one of the 11
 > built-in UI languages. Fresh installs start in **English** — switch anytime in
 > *Settings → Umum → Bahasa antarmuka*.
 
